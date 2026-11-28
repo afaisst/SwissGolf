@@ -233,7 +233,7 @@ table.sc td.rel { color: var(--accent); font-weight: 700 }
 .pl-row { grid-template-columns: 86px minmax(70px, 1fr) 54px 76px 26px }
 .pl-cart { width: 100% !important }
 /* player row on two lines: colour · name · sex · remove / tee · cart */
-.pl-row { grid-template-columns: 86px minmax(80px, 1fr) 54px 26px; grid-template-areas: "cols name sex del" "tee tee cart cart"; row-gap: 5px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line) }
+.pl-row { grid-template-columns: 86px minmax(80px, 1fr) 70px 30px; grid-template-areas: "cols name sex del" "tee tee cart cart"; row-gap: 5px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line) }
 .pl-cols { grid-area: cols } .pl-row input { grid-area: name } .pl-sex { grid-area: sex } .pl-del { grid-area: del }
 .pl-sub { grid-area: tee; display: flex; align-items: center; gap: 7px }
 .pl-cart { grid-area: cart }
@@ -321,3 +321,7 @@ body.scenic #scenicExit { display: block }
 #langSel button:hover { opacity: 1 }
 
 #paneControls { width: 600px }
+
+/* German "Golfwagen 1" needs a little more room in the player row */
+.pl-sex { justify-self: start }
+.pl-cart { min-width: 0; padding-right: 0 !important }
