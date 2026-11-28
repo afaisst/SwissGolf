@@ -365,19 +365,22 @@ function practiceInteract() {
   return false;
 }
 // prompt line while walking (null = nothing special here)
-function practiceHint() {
+// what the golfer can do right here with practice balls: [key, text] pairs for the big action help
+function practiceActions() {
   const c = game.carry;
-  if (nearRangeMachine()) return '<b>E</b> – get 10 balls';
-  if (nearPuttMachine()) return '<b>E</b> – get a practice ball';
-  if (c && c.kind === 'range' && nearEmptyMat() >= 0) return `<b>E</b> – put the balls on this tee (${c.n})`;
-  if (c && c.kind === 'putt' && onPracticeGreen(game.player.x, game.player.z)) return '<b>E</b> – drop the ball here';
-  if (nearRangeBall() >= 0) { const m = RANGE.mats[nearRangeBall()]; return `<b>Space</b> – hit a practice ball (${m.pile + 1} left)` + (c ? ` · <b>E</b> put down ${carryWord()}` : ''); }
-  if (nearPuttBall()) return '<b>Space</b> – hit the practice ball · <b>E</b> – pick it up';
-  if (!c && nearBasket()) return `<b>E</b> – pick up the basket (${nearBasket().n} balls)`;
-  if (c && nearBall()) return `<b>E</b> – put down ${carryWord()} first, then <b>Space</b> for your ball`;
-  if (c && nearCart()) return `<b>E</b> – put down ${carryWord()} (then <b>E</b> for the cart)`;
+  if (nearRangeMachine()) return [['E', 'Get 10 balls from the machine']];
+  if (nearPuttMachine()) return [['E', 'Get a practice ball']];
+  if (c && c.kind === 'range' && nearEmptyMat() >= 0) return [['E', `Put the balls on this tee (${c.n})`]];
+  if (c && c.kind === 'putt' && onPracticeGreen(game.player.x, game.player.z)) return [['E', 'Drop the ball here']];
+  if (nearRangeBall() >= 0) { const m = RANGE.mats[nearRangeBall()]; return [['SPACE', `Address the practice ball (${m.pile + 1} left)`]].concat(c ? [['E', `Put down ${carryWord()}`]] : []); }
+  if (nearPuttBall()) return [['SPACE', 'Address the practice ball'], ['E', 'Pick it up']];
+  if (!c && nearBasket()) return [['E', `Pick up the basket (${nearBasket().n} balls)`]];
+  if (c && nearBall()) return [['E', `Put down ${carryWord()} first`], ['', 'then SPACE for your ball']];
+  if (c && nearCart()) return [['E', `Put down ${carryWord()} first`], ['', 'then E for the cart']];
+  if (c) return [['E', `Put down ${carryWord()} anywhere`]];
   return null;
 }
+function practiceHint() { const a = practiceActions(); return a ? a.map(([k, t]) => (k ? `<b>${k}</b> ` : '') + t).join(' · ') : null; }
 
 function startPractice(spec) {
   game.practice = Object.assign({ ball: game.ball.clone(), onTee: game.ballOnTee, prev: game.prev, strokes: game.strokes, peg: teePeg.visible, ballMeshPos: ballMesh.position.clone() }, spec);
@@ -392,6 +395,7 @@ function startPractice(spec) {
 function startRangePractice(i) {
   const m = RANGE.mats[i], F = RANGE.F;
   startPractice({ kind: 'range', mat: i, x: m.x, y: m.y, z: m.z, dx: F.rx, dz: -F.rs, club: game.rangeClub ?? 6 });
+  if (game.rangePower) game.power = game.rangePower;     // next range ball: same strength as the last one
   if (game.rangeClub === undefined) showMsg('Driving range<small>practice shot – does not count</small>', 1.4);
 }
 function startPuttPractice() {           // the dropped practice ball – on the putting green or anywhere else

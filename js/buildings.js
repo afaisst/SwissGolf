@@ -101,6 +101,8 @@ function placeClubhouse() {
 
 function buildBuildings() {
   CLUB = placeClubhouse();
+  buildBenches();
+  buildCustomHouses();
   const batches = new Map(); // colour -> positions
   const push = (color, ...tri) => { if (!batches.has(color)) batches.set(color, []); const a = batches.get(color); for (const v of tri) a.push(v[0], v[1], v[2]); };
   const W = (x, y, s) => [x, y, -s]; // hole frame -> world
@@ -108,6 +110,7 @@ function buildBuildings() {
     if (f.bb[0] < X0 + 2 || f.bb[2] > X1 - 2 || f.bb[1] < S0 + 2 || f.bb[3] > S1 - 2) continue;
     if (CLUB && CLUB.covers((f.bb[0] + f.bb[2]) / 2, (f.bb[1] + f.bb[3]) / 2)) continue;   // replaced by the model
     if (RANGE_PAD && RANGE_PAD.inModel((f.bb[0] + f.bb[2]) / 2, (f.bb[1] + f.bb[3]) / 2, 2)) continue;   // the range's hitting bays
+    if (customHouses().some(h => h.at[0] > f.bb[0] - 1 && h.at[0] < f.bb[2] + 1 && h.at[1] > f.bb[1] - 1 && h.at[1] < f.bb[3] + 1)) continue;   // modelled in detail
     let P = f.pts.slice(); if (P.length > 2 && P[0][0] === P[P.length - 1][0] && P[0][1] === P[P.length - 1][1]) P.pop();
     if (P.length < 3) continue;
     let A = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) A += P[j][0] * P[i][1] - P[i][0] * P[j][1];
@@ -226,4 +229,124 @@ function updateGuests(dt) {
       } else G.bubble.style.display = 'none';
     }
   }
+}
+
+/* ---------- park benches by the paths (wooden slats on two concrete feet), facing the line of play ---------- */
+const BENCHES = {
+  Unterengstringen: [{ x: -213.8, s: 284.6, hole: 6 }],   // hole 6: behind the white tee, just outside the corner of the path, inside the OB stakes
+};
+function makeBench() {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.85 }), conc = new THREE.MeshStandardMaterial({ color: 0x9a9890, roughness: 0.95 });
+  const box = (m, w, h, d, x, y, z, rx = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.x = rx; b.castShadow = b.receiveShadow = true; g.add(b); };
+  for (const x of [-0.75, 0.75]) {                                  // feet with a sloped back support
+    box(conc, 0.08, 0.42, 0.42, x, 0.21, 0.02);
+    box(conc, 0.08, 0.45, 0.08, x, 0.62, -0.2, -0.22);
+  }
+  for (let i = 0; i < 4; i++) box(wood, 1.9, 0.035, 0.09, 0, 0.44, 0.17 - i * 0.105);          // seat slats (+z = front)
+  for (let i = 0; i < 3; i++) box(wood, 1.9, 0.09, 0.03, 0, 0.6 + i * 0.12, -0.22 - i * 0.03, -0.22);   // backrest
+  return g;
+}
+function buildBenches() {
+  const list = BENCHES[SWISSGOLF.current] || []; if (!list.length) return;
+  for (const b of list) {
+    const h = COURSE.holes[b.hole]; const d = h ? h.dir : [0, 1];
+    const g = makeBench(), yaw = Math.atan2(d[0], -d[1]);            // the seat faces along the hole (direction of the tee shot)
+    g.position.set(b.x, heightAt(b.x, b.s), -b.s); g.rotation.y = yaw; world.add(g);
+    g.updateMatrixWorld(true);
+    if (typeof addSolidBox === 'function') { addSolidBox(g.matrixWorld, -0.95, 0.95, -0.3, 0.25, 0, 0.5, 'furniture'); addSolidBox(g.matrixWorld, -0.95, 0.95, -0.35, -0.15, 0.5, 0.95, 'furniture'); }
+  }
+}
+
+/* ---------- individually modelled houses (replace the plain OSM block) ---------- */
+// Unterengstringen, along hole 1: white plastered house with a mauve-grey gable roof and a lower wing in front (south)
+const CUSTOM_HOUSES_ALL = {
+  Unterengstringen: [{ at: [-175.6, 6.8], build: makeHole1House }],
+};
+const customHouses = () => CUSTOM_HOUSES_ALL[(typeof SWISSGOLF !== 'undefined' && SWISSGOLF.current) || ''] || [];
+function buildCustomHouses() {
+  for (const h of customHouses()) {
+    const g = h.build(); world.add(g); g.updateMatrixWorld(true);
+    if (typeof addSolidBox === 'function') for (const b of g.userData.solids || []) addSolidBox(g.matrixWorld, b[0], b[1], b[2], b[3], b[4], b[5], 'wall');
+  }
+}
+// a gable roof over a rectangle centred at (cx, cz) in the group's frame: ridge along X (ridgeX) or Z
+function gableRoof(g, cx, cz, lx, lz, eaveY, rise, ridgeX, roofMat, wallMat, over = 0.45) {
+  const L = (ridgeX ? lx : lz) / 2 + over, Wd = (ridgeX ? lz : lx) / 2, Wo = Wd + over, drop = rise / Wd * over;
+  // the two roof planes (with overhang, dropping below the eaves line)
+  const pos = [], idx = [];
+  const P = (a, b, y) => ridgeX ? [cx + a, y, cz + b] : [cx + b, y, cz + a];
+  const quad = (p0, p1, p2, p3) => { const i = pos.length / 3; pos.push(...p0, ...p1, ...p2, ...p3); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); };
+  for (const sd of [-1, 1]) {
+    const a = P(-L, sd * Wo, eaveY - drop), b = P(L, sd * Wo, eaveY - drop), c = P(L, 0, eaveY + rise), d = P(-L, 0, eaveY + rise);
+    if ((sd > 0) === ridgeX) quad(a, b, c, d); else quad(a, d, c, b);
+  }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals();
+  const roof = new THREE.Mesh(rg, roofMat); roof.material.side = THREE.DoubleSide; roof.castShadow = roof.receiveShadow = true; g.add(roof);
+  // roof thickness: a dark fascia board along the eaves and verges
+  // gable triangles
+  const gp = [];
+  for (const e of [-1, 1]) {
+    const q = (a, b, y) => ridgeX ? [cx + e * lx / 2, y, cz + b] : [cx + b, y, cz + e * lz / 2];
+    gp.push(...q(0, -Wd, eaveY), ...q(0, Wd, eaveY), ...q(0, 0, eaveY + rise));
+  }
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.computeVertexNormals();
+  const gm = new THREE.Mesh(gg, wallMat.clone()); gm.material.side = THREE.DoubleSide; gm.castShadow = true; gm.receiveShadow = true; g.add(gm);
+}
+function makeHole1House() {
+  const g = new THREE.Group();
+  const wall = new THREE.MeshStandardMaterial({ color: 0xeeede6, roughness: 0.95 });
+  const roofM = new THREE.MeshStandardMaterial({ color: 0x5f4d58, roughness: 0.85 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x4d4248, roughness: 0.8 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x2c3a48, roughness: 0.2, metalness: 0.3 });
+  const frame = new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.7 });
+  const shutter = new THREE.MeshStandardMaterial({ color: 0x7a6a72, roughness: 0.8 });
+  const stone = new THREE.MeshStandardMaterial({ color: 0x9b968c, roughness: 1 });
+  const box = (m, w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; g.add(b); return b; };
+  // footprint (course frame) from OSM: main block 10.6 × 6 m, wing 6.9 × 7.6 m in front; turned ~2° from east
+  const O = [-175.5, 5.0], rot = Math.atan2(0.4, 10.6);
+  let base = 1e9; for (const [dx, ds] of [[-5.5, -7], [5.5, -7], [5.5, 7], [-5.5, 7], [0, 0]]) base = Math.min(base, heightAt(O[0] + dx, O[1] + ds));
+  g.position.set(O[0], base - 0.4, -O[1]); g.rotation.y = rot;
+  const Y0 = 0.4;                                   // local ground level (the house sits 0.4 m into the slope)
+  // main block: centre (0, -3.9) in local x / z (z = -s), two storeys
+  const mx = 0, mz = -3.9, mw = 10.6, md = 6.0, mh = 5.3;
+  box(stone, mw + 0.1, 0.55, md + 0.1, mx, Y0 + 0.05, mz);                 // stone plinth
+  box(wall, mw, mh, md, mx, Y0 + mh / 2, mz);
+  gableRoof(g, mx, mz, mw, md, Y0 + mh, 2.7, true, roofM, wall, 0.55);
+  box(stone, 0.7, 2.2, 0.7, 2.6, Y0 + mh + 2.0, mz - 1.0);                 // chimney
+  box(trim, 0.85, 0.12, 0.85, 2.6, Y0 + mh + 3.12, mz - 1.0);
+  // wing (lower, ridge north–south): centre (-1.35, 2.95)
+  const wx = -1.35, wz = 3.0, ww = 6.9, wd = 7.6, wh = 3.4;
+  box(stone, ww + 0.1, 0.55, wd + 0.1, wx, Y0 + 0.05, wz);
+  box(wall, ww, wh, wd, wx, Y0 + wh / 2, wz);
+  gableRoof(g, wx, wz + 0.4, ww, wd + 0.8, Y0 + wh, 2.5, false, roofM, wall, 0.5);
+  // windows: white frames, dark glass, grey shutters
+  const win = (x, y, z, face, w = 1.0, h = 1.25, sh = true) => {
+    const nx = face === 'e' ? 1 : face === 'w' ? -1 : 0, nz = face === 's' ? 1 : face === 'n' ? -1 : 0, along = nz !== 0;
+    const fw = along ? w + 0.16 : 0.08, fd = along ? 0.08 : w + 0.16;
+    box(frame, fw, h + 0.16, fd, x + nx * 0.02, y, z + nz * 0.02);
+    box(glass, along ? w : 0.09, h, along ? 0.09 : w, x + nx * 0.04, y, z + nz * 0.04);
+    box(frame, along ? w : 0.1, 0.06, along ? 0.1 : w, x + nx * 0.05, y, z + nz * 0.05);       // transom bar
+    if (sh) for (const sd of [-1, 1]) box(shutter, along ? w * 0.5 : 0.05, h, along ? 0.05 : w * 0.5,
+      x + nx * 0.04 + (along ? sd * (w * 0.75 + 0.1) : 0), y, z + nz * 0.04 + (along ? 0 : sd * (w * 0.75 + 0.1)));
+  };
+  // main block, south face (above the wing roof and beside it) and north face
+  for (const x of [-3.8, 0.9, 3.8]) win(x, Y0 + 3.8, mz + md / 2, 's');
+  win(3.8, Y0 + 1.5, mz + md / 2, 's');
+  for (const x of [-3.6, -1.2, 1.2, 3.6]) { win(x, Y0 + 1.5, mz - md / 2, 'n'); win(x, Y0 + 3.8, mz - md / 2, 'n'); }
+  for (const z of [mz - 1.4, mz + 1.4]) { win(mw / 2, Y0 + 1.5, z, 'e'); win(mw / 2, Y0 + 3.8, z, 'e'); win(-mw / 2, Y0 + 3.8, z, 'w'); }
+  win(-mw / 2, Y0 + 6.1, mz, 'w', 0.7, 0.8, false); win(mw / 2, Y0 + 6.1, mz, 'e', 0.7, 0.8, false);      // attic
+  // wing: windows on the south gable and the west side, a wide opening (garage / workshop) on the east side
+  for (const x of [wx - 1.7, wx + 1.7]) win(x, Y0 + 1.6, wz + wd / 2, 's');
+  win(wx, Y0 + 4.2, wz + wd / 2, 's', 0.7, 0.7, false);
+  for (const z of [wz - 1.8, wz + 1.6]) win(wx - ww / 2, Y0 + 1.6, z, 'w');
+  box(glass, 0.08, 2.3, 2.6, wx + ww / 2 + 0.02, Y0 + 1.15, wz + 1.2);                 // dark opening
+  box(frame, 0.1, 0.14, 2.9, wx + ww / 2 + 0.04, Y0 + 2.35, wz + 1.2);
+  // front door with a little canopy (east side of the main block, next to the wing)
+  box(trim, 0.08, 2.15, 1.0, mw / 2 + 0.03, Y0 + 1.08, mz + 1.9 - 0.3);
+  box(roofM, 0.9, 0.08, 1.6, mw / 2 + 0.45, Y0 + 2.45, mz + 1.9 - 0.3);
+  box(stone, 1.2, 0.18, 1.6, mw / 2 + 0.6, Y0 + 0.09, mz + 1.9 - 0.3);                 // step
+  // collision boxes (local x0, x1, z0, z1, y0, y1)
+  g.userData.solids = [[mx - mw / 2, mx + mw / 2, mz - md / 2, mz + md / 2, 0, Y0 + mh + 2.7], [wx - ww / 2, wx + ww / 2, wz - wd / 2, wz + wd / 2, 0, Y0 + wh + 2.5]];
+  return g;
 }

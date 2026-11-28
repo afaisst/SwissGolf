@@ -25,11 +25,19 @@ const SUN_EL = 38, SUN_AZ = 235;
 const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SUN_EL), THREE.MathUtils.degToRad(SUN_AZ));
 const sunLight = new THREE.DirectionalLight(0xfff1dc, 2.6);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
-const SH = 45;
-Object.assign(sunLight.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 400 });
+// one big shadow map (±SH m) that sits in front of the camera, so the shadows reach well down the fairway
+const SH_RES = Math.min(4096, renderer.capabilities.maxTextureSize);
+sunLight.shadow.mapSize.set(SH_RES, SH_RES);
+const SH = SH_RES >= 4096 ? 95 : 60;
+Object.assign(sunLight.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 900 });
 sunLight.shadow.bias = -0.0004; sunLight.shadow.normalBias = 0.03;
 scene.add(sunLight, sunLight.target);
+// switch shadows on/off during a round (the materials have to be rebuilt for the change to show)
+function setShadows(on) {
+  on = !!on; if (renderer.shadowMap.enabled === on) return;
+  renderer.shadowMap.enabled = on; renderer.shadowMap.needsUpdate = true;
+  scene.traverse(o => { const m = o.material; if (!m) return; for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
+}
 const hemiLight = new THREE.HemisphereLight(0xcfe6ff, 0x4a6a2a, 0.55); scene.add(hemiLight);
 const world = new THREE.Group(); scene.add(world); // all course meshes
 
@@ -201,7 +209,7 @@ function buildTerrain() {
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const detail = makeDetailTexture();
   const sdf = buildSurfaceSDF();
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.93, metalness: 0, envMapIntensity: 0.6 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.93, metalness: 0, envMapIntensity: 0.38 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       detailMap: { value: detail }, sdfMap: { value: sdf }, sdfRange: { value: SDF_RANGE },
@@ -615,6 +623,7 @@ function buildStakes() {
 /* ---------- surrounding landscape ---------- */
 function buildLandscape() {
   const cx = 0, cz = 0, R0 = Math.hypot(X1, S1) + 30, R1 = 4600, NR = 46, NA = 200;
+  let LOW = -4; for (let k = 0; k < HGRID.length; k++) if (HGRID[k] - 3 < LOW) LOW = HGRID[k] - 3;   // the flat ground disc must stay under the whole course
   const pos = [], colr = [], idx = [];
   const c = new THREE.Color();
   for (let j = 0; j <= NR; j++) {
@@ -623,7 +632,7 @@ function buildLandscape() {
       const a = i / NA * Math.PI * 2, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
       let h = 8 + smoothstep(R0, R0 + 700, r) * (35 + 230 * fbm(Math.cos(a) * 2.2 + 7, Math.sin(a) * 2.2 + r / 1400, 4));
       h += 18 * (fbm(x * 0.004, z * 0.004, 3) - 0.5) * smoothstep(R0, R0 + 300, r);
-      if (j === 0) h = -6;
+      if (j === 0) h = LOW - 2;
       pos.push(x, h, z);
       const forest = fbm(x * 0.0025 + 3, z * 0.0025, 3) > 0.47 || h > 140;
       if (forest) c.setRGB(0.13, 0.24, 0.10); else c.setRGB(0.30 + 0.12 * vnoise(x * 0.01, z * 0.01), 0.44, 0.18);
@@ -642,7 +651,7 @@ function buildLandscape() {
   scene.add(hills);
   // flat ground under everything
   const ground = new THREE.Mesh(new THREE.CircleGeometry(R0 + 400, 48), new THREE.MeshLambertMaterial({ color: 0x2f4f1c }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -4, 0); scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, LOW, 0); scene.add(ground);   // below the lowest point of the course
   // the Alps far to the south (hazy, no fog)
   const ap = [], ac = [], ai = [], NAL = 720;
   for (let j = 0; j <= 1; j++) for (let i = 0; i <= NAL; i++) {
@@ -900,6 +909,16 @@ const ringGeo = new THREE.RingGeometry(0.75, 1.0, 48); ringGeo.rotateX(-Math.PI 
 const aimRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
 const powRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.95, depthWrite: false }));
 aimRing.renderOrder = powRing.renderOrder = 5; scene.add(aimRing, powRing);
+// white arrow on the ground in front of the ball, pointing where the shot is aimed
+const aimArrow = (() => {
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.09, 0); sh.lineTo(0.09, 0); sh.lineTo(0.09, 1.0); sh.lineTo(0.26, 1.0); sh.lineTo(0, 1.45); sh.lineTo(-0.26, 1.0); sh.lineTo(-0.09, 1.0); sh.closePath();
+  const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2);    // points along local -Z
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+  const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+  o.scale.setScalar(1.12); o.position.set(0, -0.005, 0.06);
+  const grp = new THREE.Group(); grp.add(o, m); grp.renderOrder = 6; m.renderOrder = 7; o.renderOrder = 6; grp.visible = false; scene.add(grp); return grp;
+})();
 const AIM_N = 60;
 const aimLine = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(AIM_N * 3), 3)),
   new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
@@ -1039,7 +1058,8 @@ function enterAim() {
   positionGolferAtBall();
   if (camera.position.distanceTo(game.ball) > 20) camSnap = true;
   game.aimT0 = performance.now();
-  lockPointer();      // hides the cursor; a dot marks the screen centre while addressing the ball
+  // the strength lever starts at the strength that reaches the pin (or full strength for long shots); drag it to change
+  game.power = 0;
   updateHUD();
 }
 function exitAim() {
@@ -1047,7 +1067,7 @@ function exitAim() {
   // step back a little
   game.player.set(golfer.root.position.x, 0, golfer.root.position.z);
   game.yaw = game.aimYaw;
-  if (document.pointerLockElement) document.exitPointerLock();
+  aimDrag = null;
   updateHUD();
 }
 function autoClub(lie) {
@@ -1072,10 +1092,14 @@ function positionGolferAtBall() {
   golfer.root.rotation.set(0, Math.atan2(f.x, f.z), 0);
 }
 
-function startCharge() { if (game.mode !== 'aim') return; game.mode = 'charge'; game.chargeT = 0; game.power = 0; }
+// SWING button (or Enter): the golfer takes the club back as far as the strength lever says, then hits
+function startSwing() {
+  if (game.mode !== 'aim') return;
+  if (game.power < 0.02) { showMsg('Set the strength first<small>drag the lever on the half circle</small>', 1.6); return; }
+  game.mode = 'charge'; game.chargeT = 0; aimDrag = null; ui.closeBag && ui.closeBag(); updateHUD();
+}
 function releaseCharge() {
   if (game.mode !== 'charge') return;
-  if (game.power < 0.02) { game.mode = 'aim'; pose.theta = 0; pose.cock = 0; game.power = 0; if (document.pointerLockElement) document.exitPointerLock(); return; } // no pull = no shot
   game.mode = 'down'; game.swingT = 0; game.swingFrom = { theta: pose.theta, cock: pose.cock };
 }
 function launch() {
@@ -1098,7 +1122,7 @@ function launch() {
   BALLCAM.active = !CLUBS[game.club].putter; BALLCAM.snap = true; BALLCAM.from.set(st.x, 0, st.z);
   trailReset(); trailPush(st.x, st.y, st.z);
   sfx.hit(game.power, CLUBS[game.club].putter);
-  if (document.pointerLockElement) document.exitPointerLock();
+  if (game.practice && game.practice.kind === 'range') game.rangePower = game.power;
   updateHUD();
 }
 
@@ -1320,12 +1344,11 @@ addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat && !e.code.startsWith('Arrow')) return;
   keys[e.code] = true;
-  if (e.code === 'Space' && game.mode === 'walk' && !nearBall()) runArmed = true;
   if (uiKey(e)) return;
   if (game.mode === 'intro') return;
   if (e.code === 'KeyR' && !game.practice && !['flight', 'down'].includes(game.mode)) { ui.confirmRestart(); return; }
   if (e.code === 'KeyG' && !e.repeat && !['intro', 'penalty', 'holed'].includes(game.mode)) toggleGreenRead();
-  if (e.code === 'KeyM') { game.mapBig = !game.mapBig; $('mapWrap').classList.toggle('big', game.mapBig); }
+  if (e.code === 'KeyM') ui.toggleMap();
   if (e.code === 'KeyN') sfx.setMuted(!sfx.muted);
   if (e.code === 'Space') {
     if (game.mode === 'walk' && nearBall()) { if (game.carry) showMsg('Put the balls down first<small>press E</small>', 1.6); else enterAim(); }
@@ -1343,16 +1366,18 @@ addEventListener('keydown', e => {
   { const m = /^Digit([1-4])$/.exec(e.code); if (m && PLAYERS.length > 1) switchPlayer(+m[1] - 1); }
   if (e.code === 'KeyV' && game.mode === 'cart') { CART.view = CART.view === 'first' ? 'third' : 'first'; CART.look = 0; CART.lookPitch = 0; camSnap = true; }
   if (e.code === 'KeyC' && game.mode === 'cart') { CART.look = 0; CART.lookPitch = 0; } // look straight ahead again
+  if (game.mode === 'aim' && (e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) startSwing();
+  if (game.mode === 'aim' && ['Equal', 'NumpadAdd', 'Minus', 'NumpadSubtract'].includes(e.code)) game.power = clamp(game.power + (e.code === 'Equal' || e.code === 'NumpadAdd' ? 0.02 : -0.02), 0, 1);
   if (game.mode === 'aim' && !e.repeat) {
     if (e.code === 'ArrowUp') changeClub(-1);
     if (e.code === 'ArrowDown') changeClub(1);
     if (e.code === 'KeyB') ui.toggleBag();
   }
 });
-addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') runArmed = false; });
+addEventListener('keyup', e => { keys[e.code] = false; });
 // running needs Space pressed while walking (a Space still held from addressing the ball doesn't count)
 let runArmed = false;
-function runKeyHeld() { return runArmed && keys.Space; }
+function runKeyHeld() { return !!(keys.ShiftLeft || keys.ShiftRight); }   // hold Shift to run
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; runArmed = false; });
 document.addEventListener('visibilitychange', () => { for (const k in keys) keys[k] = false; runArmed = false; });
 function changeClub(d) { selectClub(clamp(game.club + d, 0, CLUBS.length - 1)); }
@@ -1360,37 +1385,30 @@ function selectClub(i) { game.club = i; positionGolferAtBall(); updateHUD(); }
 const ADDRESS_R = 1.3;      // Space takes the stance only right at the ball (Space also runs)
 function nearBall() { return Math.hypot(game.player.x - game.ball.x, game.player.z - game.ball.z) < ADDRESS_R; }
 function nearOtherBall() { return PLAYERS.find(p => p.i !== CUR && !p.holed && !p.ballOnTee && Math.hypot(game.player.x - p.ball.x, game.player.z - p.ball.z) < ADDRESS_R) || null; }
-canvas.addEventListener('mousemove', e => {
-  if (game.mode === 'cart') { cartMouseLook(e); return; } // head follows the mouse, all the way round
-  if (performance.now() - game.aimT0 < 250 || Math.abs(e.movementX) > 120 || Math.abs(e.movementY) > 120) return; // ignore pointer-lock jumps
-  if (game.mode === 'charge') { // pool-cue style: pull the mouse back (down) for more power, push up for less
-    const pull = CLUBS[game.club].putter ? 420 : 320; // pixels for 0 → 100 %
-    game.power = clamp(game.power + e.movementY / pull, 0, 1);
-    return;
-  }
-  if (game.mode === 'aim') {
-    const sens = CLUBS[game.club].putter ? 0.0012 : 0.0025;
-    game.aimYaw -= e.movementX * sens;
-    positionGolferAtBall();
-  }
-});
-canvas.addEventListener('mousedown', e => {
+canvas.addEventListener('mousemove', e => { if (game.mode === 'cart') cartMouseLook(e); }); // cart: drag to look around
+// Aiming: press and drag (mouse, finger or pen) – sideways turns the aim. Not tied to where the pointer is.
+let aimDrag = null;
+canvas.addEventListener('pointerdown', e => {
   if (e.button !== 0) return; sfx.init();
-  if (game.mode === 'cart') { canvas.style.cursor = 'grabbing'; return; }   // drag to look around
+  if (game.mode === 'cart') { canvas.style.cursor = 'grabbing'; return; }
   if (game.mode !== 'aim') return;
-  if (!document.pointerLockElement) { lockPointer(); ui.closeBag(); return; }   // first click only grabs the mouse again
-  startCharge();
+  aimDrag = { id: e.pointerId, x: e.clientX }; game.aimDragged = true;
+  try { canvas.setPointerCapture(e.pointerId); } catch (er) { }
+  document.body.classList.add('aim-drag');
 });
-function lockPointer() { if (document.pointerLockElement) return; try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => { }); } catch (er) { } }
-function updateAimCursor() {
-  const aiming = ['aim', 'charge', 'down'].includes(game.mode);
-  document.body.classList.toggle('aim-locked', aiming && document.pointerLockElement === canvas);
-  document.body.classList.toggle('aim-free', aiming && document.pointerLockElement !== canvas);
-}
-document.addEventListener('pointerlockchange', () => { game.aimT0 = performance.now(); updateAimCursor(); });
-addEventListener('mouseup', e => { if (e.button === 0) { releaseCharge(); canvas.style.cursor = ''; } });
+canvas.addEventListener('pointermove', e => {
+  if (!aimDrag || e.pointerId !== aimDrag.id || game.mode !== 'aim') return;
+  const dx = e.clientX - aimDrag.x; aimDrag.x = e.clientX;
+  const sens = (CLUBS[game.club].putter ? 0.0012 : 0.0025) * (e.pointerType === 'touch' ? 1.4 : 1);
+  game.aimYaw -= dx * sens; positionGolferAtBall();
+});
+const endAimDrag = e => { if (aimDrag && (!e || e.pointerId === aimDrag.id)) { aimDrag = null; document.body.classList.remove('aim-drag'); } };
+canvas.addEventListener('pointerup', endAimDrag); canvas.addEventListener('pointercancel', endAimDrag);
+function lockPointer() { }
+function updateAimCursor() { document.body.classList.toggle('aiming', game.mode === 'aim'); }
+addEventListener('mouseup', e => { if (e.button === 0) canvas.style.cursor = ''; });
 canvas.addEventListener('wheel', e => { if (game.mode === 'aim') { changeClub(e.deltaY > 0 ? 1 : -1); e.preventDefault(); } }, { passive: false });
-$('mapWrap').addEventListener('click', () => { game.mapBig = !game.mapBig; $('mapWrap').classList.toggle('big', game.mapBig); });
+$('mapWrap').addEventListener('click', () => ui.toggleMap());
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 /* =====================================================================
@@ -1407,7 +1425,7 @@ function setCam(pos, look, k) {
 
 function updateWalk(dt) {
   // running (hold Space) costs stamina; when exhausted you have to recover before running again
-  const wantsRun = runKeyHeld() && keys.ArrowUp && !nearBall();
+  const wantsRun = runKeyHeld() && keys.ArrowUp;
   const run = wantsRun && !game.exhausted && game.stamina > 0;
   if (run) { game.stamina -= dt / 7; if (game.stamina <= 0) { game.stamina = 0; game.exhausted = true; showMsg('Out of breath!<small>Walk a bit to recover</small>', 1.6); } }
   else game.stamina = Math.min(1, game.stamina + dt / (keys.ArrowUp || keys.ArrowDown ? 12 : 5));
@@ -1451,10 +1469,8 @@ function updateWalk(dt) {
   const pr = $('prompt');
   pr.style.display = 'block';
   const gHint = greenReadAvailable() ? ` · <b>G</b> ${GREENREAD.on ? 'hide' : 'read'} the green` : '';
-  const ph = typeof practiceHint === 'function' ? practiceHint() : null;
-  pr.innerHTML = ph ? ph : nearBall() ? '<b>Space</b> – address the ball' + gHint
-    : nearCart() ? `<b>E</b> – hop on the golf cart &nbsp;·&nbsp; ball: <b>${fmt(d)}</b>`
-    : `${game.ballOnTee ? `Hole ${COURSE.number} tee` : 'Your ball'}: <b>${fmt(d)}</b> &nbsp;·&nbsp; ↑↓←→ walk · hold Space to run${gHint}${game.running ? ' · <b style="color:#7fd3ff">running</b>' : ''}${game.carry ? ` · <b>E</b> put down the ${game.carry.n > 1 ? 'balls' : 'ball'}` : ''}`;
+  // (what can be done right here is shown big by updateActions; this line is just the status)
+  pr.innerHTML = `${game.ballOnTee ? `Hole ${COURSE.number} tee` : 'Your ball'}: <b>${fmt(d)}</b>${game.running ? ' · <b style="color:#7fd3ff">running</b>' : ''}`;
   const sb = $('stamina'); sb.style.display = game.stamina < 1 || run ? 'block' : 'none';
   $('stamFill').style.width = (game.stamina * 100).toFixed(1) + '%';
   $('stamFill').style.background = game.exhausted ? '#e53935' : game.stamina < 0.3 ? '#fb8c00' : '#4fc3f7';
@@ -1481,11 +1497,15 @@ function updateAim(dt) {
     const d = camera.position.distanceTo(m.position); m.scale.setScalar(Math.max(scaleBase, d / 45));
   };
   if (!putter) showRing(aimRing, full, 1); else aimRing.visible = false;
-  if (game.mode === 'charge') {
-    const cur = predict(b, game.club, Math.max(0.02, game.power), game.aimYaw, lie);
-    showRing(powRing, cur, putter ? 0.12 : 0.6);
-    game.predCur = cur;
-  } else { powRing.visible = false; game.predCur = null; }
+  // yellow ring: where the ball lands with the strength set on the lever
+  const key = [b.x, b.z, game.club, game.power.toFixed(3), game.aimYaw.toFixed(4), lie].join();
+  if (game.predKey !== key) { game.predKey = key; game.predCur = predict(b, game.club, Math.max(0.02, game.power), game.aimYaw, lie); }
+  if (game.power >= 0.02) showRing(powRing, game.predCur, putter ? 0.12 : 0.6); else powRing.visible = false;
+  // aim arrow just in front of the ball
+  { const dc = camera.position.distanceTo(b), sc = putter ? clamp(dc / 5, 0.45, 0.9) : clamp(dc / 4, 1, 2.2);
+    aimArrow.visible = game.mode === 'aim'; aimArrow.position.set(b.x + t.x * (putter ? 0.12 : 0.25), Hw(b.x, b.z) + 0.03, b.z + t.z * (putter ? 0.12 : 0.25));
+    aimArrow.rotation.set(0, game.aimYaw, 0); aimArrow.scale.setScalar(sc);
+    const pulse = 0.75 + 0.25 * Math.sin(performance.now() / 250); aimArrow.children[1].material.opacity = 0.95 * pulse; }
   ui.gauge(full, lie);
   // aim line hugging the ground
   const len = putter ? Math.max(2, Math.min(distToPin(b.x, b.z) + 1.5, 25)) : full.carry;
@@ -1499,13 +1519,13 @@ function updateAim(dt) {
 }
 
 function updateCharge(dt) {
+  // automatic backswing to the strength set on the lever, a short pause at the top, then the downswing
   game.chargeT += dt;
-  // keyboard alternative while the button is held: ↓ more power, ↑ less
-  if (keys.ArrowDown) game.power = Math.min(1, game.power + dt * 0.6);
-  if (keys.ArrowUp) game.power = Math.max(0, game.power - dt * 0.6);
-  const putter = CLUBS[game.club].putter;
-  pose.theta = putter ? -0.08 - 0.5 * game.power : -0.25 - 2.35 * game.power;
-  pose.cock = putter ? 0 : -1.25 * smoothstep(0.1, 0.8, game.power);
+  const putter = CLUBS[game.club].putter, T = (putter ? 0.35 : 0.55) * (0.6 + 0.4 * game.power);
+  const f = Math.min(1, game.chargeT / T), e = 1 - (1 - f) * (1 - f), p = game.power * e;
+  pose.theta = putter ? -0.08 - 0.5 * p : -0.25 - 2.35 * p;
+  pose.cock = putter ? 0 : -1.25 * smoothstep(0.1, 0.8, p);
+  if (game.chargeT > T + (putter ? 0.05 : 0.12)) releaseCharge();
 }
 
 function updateDown(dt) {
@@ -1533,6 +1553,7 @@ function updateFlight(dt) {
   if (st.mode === 'roll' && keys.Space) steps *= 3; // hold space to fast-forward rolling
   for (let i = 0; i < steps; i++) {
     const ev = physStep(st, wind, game.practice && game.practice.kind === 'putt' ? practiceCup(st) : pin, trees);
+    if (typeof gooseHit === 'function') gooseHit(st);
     if (ev) {
       if (ev.type === 'bounce') {
         if (ev.speed > 2) sfx.thud(ev.speed);
@@ -1564,7 +1585,7 @@ function updateFlight(dt) {
     camLook.lerp(lk, 1 - Math.exp(-dt * (st.t < 0.6 ? 6 : 3))); camera.lookAt(camLook);
     ballCamFollow(cp, lk, dt);
   } else setCam(cp, lk, 1 - Math.exp(-dt * 3));          // putts: the big screen follows the ball as before
-  aimRing.visible = powRing.visible = aimLine.visible = false;
+  aimRing.visible = powRing.visible = aimLine.visible = aimArrow.visible = false;
   $('prompt').style.display = 'none';
 }
 
@@ -1586,7 +1607,7 @@ function ballCamRect() {
   return { x: 16, y: 16, w, h };       // CSS pixels from the bottom left
 }
 function renderBallCam() {
-  const show = BALLCAM.active && (game.mode === 'flight' || game.mode === 'result' || game.mode === 'holed');
+  const show = BALLCAM.active && !document.body.classList.contains('scenic') && (game.mode === 'flight' || game.mode === 'result' || game.mode === 'holed');
   if (!BALLCAM.el) {
     BALLCAM.el = document.createElement('div'); BALLCAM.el.id = 'ballCam';
     BALLCAM.el.innerHTML = '<span class="bc-tag">BALL CAM</span><span class="bc-dist"></span>';
@@ -1614,19 +1635,62 @@ function renderBallCam() {
   if (rainU) rainU.copy(rainAt);
 }
 
+// Shadow box: centred a little ahead of the camera (but always covering the golfer / ball / cart), snapped to
+// whole shadow-map texels in the light's frame so the shadow edges don't shimmer when the camera moves.
+const _shF = new THREE.Vector3(), _shC = new THREE.Vector3(), _shM = new THREE.Matrix4(), _shI = new THREE.Matrix4(), _shUp = new THREE.Vector3(0, 1, 0);
+function placeShadow(focus) {
+  camera.getWorldDirection(_shF); _shF.y = 0; if (_shF.lengthSq() < 1e-6) _shF.set(0, 0, -1); _shF.normalize();
+  _shC.copy(camera.position).addScaledVector(_shF, SH * 0.55); _shC.y = focus.y;
+  const dx = _shC.x - focus.x, dz = _shC.z - focus.z, d = Math.hypot(dx, dz), lim = SH * 0.65;   // keep the focus well inside
+  if (d > lim) { _shC.x = focus.x + dx / d * lim; _shC.z = focus.z + dz / d * lim; }
+  _shUp.set(0, 1, 0); if (Math.abs(sunDir.y) > 0.99) _shUp.set(0, 0, 1);
+  _shM.lookAt(sunDir, new THREE.Vector3(), _shUp); _shI.copy(_shM).invert();
+  _shC.applyMatrix4(_shI);
+  const tx = 2 * SH / SH_RES; _shC.x = Math.round(_shC.x / tx) * tx; _shC.y = Math.round(_shC.y / tx) * tx;
+  _shC.applyMatrix4(_shM);
+  sunLight.position.copy(_shC).addScaledVector(sunDir, 400);
+  sunLight.target.position.copy(_shC);
+}
+
+// Big help at the bottom of the screen: what the golfer can do right now, with key / mouse icons
+function updateActions() {
+  let items = null, raised = false;
+  const m = game.mode;
+  if (m === 'walk') {
+    items = typeof practiceActions === 'function' ? practiceActions() : null;
+    if (!items) {
+      const ob = nearOtherBall(), oc = nearOtherCart();
+      if (nearBall()) items = [['SPACE', 'Address the ball']].concat(greenReadAvailable() ? [['G', GREENREAD.on ? 'Hide the slope' : 'Read the green']] : []);
+      else if (ob) items = [['', `Not your ball – it belongs to ${ob.name}`]];
+      else if (nearCart()) items = [['E', 'Get in the golf cart']];
+      else if (oc) items = [['', `That's cart ${oc.num} – your clubs are on cart ${CART.num}`]];
+    }
+    // standing still with nothing to do here: show how to walk and run (gone as soon as the golfer moves)
+    const moving = keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight;
+    const now = performance.now(); if (moving || !game.idleSince) game.idleSince = now;
+    if (!items && !moving && now - game.idleSince > 400) items = [['ARROWS', 'Walk'], ['SHIFT', 'Hold to run']];
+  } else if (m === 'cart') {
+    items = [['ARROWS', 'Drive and steer']].concat(Math.abs(CART.speed) < 0.3 ? [['E', 'Get out']] : [['SPACE', 'Brake']], [['V', 'Change view'], ['DRAG', 'Look around']]);
+  } else if (m === 'aim') {
+    raised = true;
+    items = [['DRAG', 'Drag to aim'], ['SPACE', 'Step away']].concat(greenReadAvailable() ? [['G', GREENREAD.on ? 'Hide the slope' : 'Read the green']] : []);
+  } else if (m === 'flight' && game.shot && game.shot.mode === 'roll' && !game.shot.drive) items = [['SPACE', 'Hold to fast-forward']];
+  ui.actions(items, raised, m === 'cart');
+}
+
 const clock = new THREE.Clock();
 let tAll = 0;
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
   tAll += dt;
-  updateSky(dt); updateVegetation(dt); updateTreeLOD(dt); if (typeof updatePracticeVisuals === 'function' && game.mode !== 'intro') updatePracticeVisuals(); if (CLUB) { CLUBHOUSE.updateFlag(CLUB.group, wind.x, wind.z, tAll); updateGuests(dt); } animateFlags(dt); updateEffects(dt); if (game.mode !== 'intro') updateGreenRead(dt);
+  updateSky(dt); updateVegetation(dt); updateTreeLOD(dt); if (typeof updatePracticeVisuals === 'function' && game.mode !== 'intro') updatePracticeVisuals(); if (typeof updateWildlife === 'function') updateWildlife(dt); if (CLUB) { CLUBHOUSE.updateFlag(CLUB.group, wind.x, wind.z, tAll); updateGuests(dt); } animateFlags(dt); updateEffects(dt); if (game.mode !== 'intro') updateGreenRead(dt);
   if (game.mode === 'intro' && !document.getElementById('menu').classList.contains('hidden')) return;   // front page covers the screen
   if (game.mode === 'intro') { // slow fly-over around the course
     const a = tAll * 0.035;
     camera.position.set(Math.sin(a) * X1 * 1.05, 150 + 25 * Math.sin(a * 0.7), Math.cos(a) * S1 * 1.2);
     camera.lookAt(0, -10, 0);
-    sunLight.position.copy(camera.position).addScaledVector(sunDir, 300); sunLight.target.position.set(0, 0, 0);
+    sunLight.position.set(0, 0, 0).addScaledVector(sunDir, 400); sunLight.target.position.set(0, 0, 0);
     renderer.render(scene, camera); return;
   }
   // gusty wind
@@ -1634,9 +1698,9 @@ function frame() {
   wind.z = wind.base.z * (1 + 0.15 * Math.sin(tAll * 0.6 + 1) + 0.1 * Math.sin(tAll * 2.3));
 
   switch (game.mode) {
-    case 'cart': updateCart(dt); $('stamina').style.display = 'none'; game.stamina = Math.min(1, game.stamina + dt / 5); game.exhausted = game.exhausted && game.stamina < 0.35; aimRing.visible = powRing.visible = aimLine.visible = false; break;
-    case 'walk': updateWalk(dt); aimRing.visible = powRing.visible = aimLine.visible = false; break;
-    case 'aim': game.power = 0; updateAim(dt); $('prompt').style.display = 'none'; break;
+    case 'cart': updateCart(dt); $('stamina').style.display = 'none'; game.stamina = Math.min(1, game.stamina + dt / 5); game.exhausted = game.exhausted && game.stamina < 0.35; aimRing.visible = powRing.visible = aimLine.visible = aimArrow.visible = false; break;
+    case 'walk': updateWalk(dt); aimRing.visible = powRing.visible = aimLine.visible = aimArrow.visible = false; break;
+    case 'aim': updateAim(dt); $('prompt').style.display = 'none'; break;
     case 'charge': updateCharge(dt); updateAim(dt); break;
     case 'down': updateDown(dt); updateAim(dt); break;
     case 'flight': updateFollow(dt); updateFlight(dt); break;
@@ -1663,13 +1727,12 @@ function frame() {
   if (game.mode !== 'walk' && game.mode !== 'cart') $('stamina').style.display = 'none';
   // sun shadow follows the action
   const focus = game.mode === 'flight' && !BALLCAM.active ? ballMesh.position : game.mode === 'cart' ? CART.group.position : golfer.root.position;
-  sunLight.position.copy(focus).addScaledVector(sunDir, 200);
-  sunLight.target.position.copy(focus);
+  placeShadow(focus);
   waterNormal.offset.x += dt * (0.002 + wind.x * 0.0015); waterNormal.offset.y -= dt * (0.003 + wind.z * 0.0015);
   updateWindHUD();
   if (game.mode === 'walk' || game.mode === 'flight' || game.mode === 'cart') $('toPin').textContent = fmt(distToPin(game.mode === 'flight' ? game.shot.x : game.ball.x, game.mode === 'flight' ? game.shot.z : game.ball.z));
   drawMap();
-  updatePinLabel(); updateAimCursor();
+  updatePinLabel(); updateAimCursor(); updateActions(); $('speedo').classList.toggle('hidden', game.mode !== 'cart');
   renderer.render(scene, camera);
   renderBallCam();
 }
@@ -1699,7 +1762,7 @@ async function build() {
   await loadCartModel();
   ui.loading('Laying out the course…', 0.3); await new Promise(r => setTimeout(r, 20));
   initCourse(); setHole(HOLE_NOS[0]);
-  const steps = [prepClubhouse, prepRange, buildTerrain, buildWater, buildBridge, buildPaths, buildRails, buildBuildings, buildRange, buildTrees, buildVegetation, buildTeeMarkers, buildStakes, buildBunkers, buildLandscape, buildFlags, buildCart];
+  const steps = [prepClubhouse, prepRange, buildTerrain, buildWater, buildBridge, buildPaths, buildRails, buildBuildings, buildRange, buildTrees, buildVegetation, buildWildlife, buildTeeMarkers, buildStakes, buildBunkers, buildLandscape, buildFlags, buildCart];
   for (let i = 0; i < steps.length; i++) {
     const f = steps[i], t = performance.now();
     ui.loading('Building the course… (' + f.name.replace('build', '').toLowerCase() + ')', 0.35 + 0.6 * i / steps.length);

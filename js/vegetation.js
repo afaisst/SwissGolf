@@ -106,6 +106,22 @@ function buildVegetation() {
     tufts.push([jx, js, tall * (0.7 + r() * 0.6), r() * 6.28, inC]);
     if (r() < (c === S_DEEP ? 0.16 : meadow > 0.52 ? 0.12 : 0.03)) flowers.push([jx + (r() - 0.5), js + (r() - 0.5), 0.25 + r() * 0.25, r() * 6.28, (r() * 4) | 0]);
   }
+  // pond and lake shores: a dense band of long grass and reeds hides the hard line between turf and water
+  for (let s = S0 + 3; s < S1 - 3; s += 2) for (let x = X0 + 3; x < X1 - 3; x += 2) {
+    const wd0 = waterDist(x, s); if (wd0 < -3 || wd0 > 4) continue;
+    for (let k = 0; k < 7; k++) {
+      const jx = x + (r() - 0.5) * 2, js = s + (r() - 0.5) * 2, wd = waterDist(jx, js);
+      if (wd < -0.9 || wd > 2.2) continue;
+      const kk = cell(jx, js); if (kk < 0) continue;
+      const c = CLS[kk];
+      if (c !== S_ROUGH && c !== S_DEEP && c !== S_SEMI && c !== S_WATER && c !== S_FOREST) continue;
+      if (pathDist(jx, js) < 0.8 || buildingAt(jx, js) || greenDist(jx, js) < 3 || (CLUB && CLUB.inModel(jx, js, 1.5))) continue;
+      const edge = 1 - Math.abs(wd - 0.4) / 1.8;                       // thickest right at the waterline
+      if (r() > 0.35 + 0.6 * edge) continue;
+      tufts.push([jx, js, (0.38 + 0.4 * r()) * (0.7 + 0.5 * edge), r() * 6.28, true]);
+      if (r() < 0.05) flowers.push([jx, js, 0.3 + r() * 0.25, r() * 6.28, (r() * 4) | 0]);
+    }
+  }
   // big courses: keep the budget (~120k tufts) by thinning the long grass outside the course first
   const MAX = 120000 * Math.max(0.5, VEG.density);
   if (tufts.length > MAX) {
@@ -134,10 +150,30 @@ function buildTeeMarkers() {
   for (const no of HOLE_NOS) {
     const h = COURSE.holes[no];
     for (const ts of Object.values(h.teeSpots)) {
-      // the markers stand across the line of play, 1 m in front of the tee spot
-      const d = h.dir, a0 = pointAlong(h.line, 0), dir = ts.box ? d : d;
-      const fx = ts.x + dir[0] * 1.0, fs = ts.s + dir[1] * 1.0, rx = dir[1], rs = -dir[0];
-      for (const side of [-1, 1]) list.push([fx + rx * 2.4 * side, fs + rs * 2.4 * side, ts.col]);
+      // the markers stand across the line of play (the hole line's direction at this tee), in front of the tee spot,
+      // and always inside the tee box: narrower / closer if the box is small
+      let k = 0, bd = 1e9; const P = h.lineSamples;
+      for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - ts.x, P[i][1] - ts.s); if (d < bd) { bd = d; k = i; } }
+      const a = P[Math.max(0, k - 3)], b = P[Math.min(P.length - 1, k + 8)];
+      let dx = b[0] - a[0], ds = b[1] - a[1]; const dl = Math.hypot(dx, ds) || 1; dx /= dl; ds /= dl;
+      const rx = ds, rs = -dx;
+      const inside = (x, s) => !ts.box || polyDist(x, s, ts.box.pts) < -0.35;
+      // widest pair (up to 2.4 m either side), preferring 1 m in front and centred on the spot; slide sideways if needed
+      let best = null;
+      const offs = [0]; for (let c = 0.25; c <= 4; c += 0.25) offs.push(c, -c);
+      search: for (const f of [1.0, 0.7, 0.4, 0.1]) for (const c of offs) {
+        const fx = ts.x + dx * f + rx * c, fs = ts.s + ds * f + rs * c;
+        for (let w = 2.4; w >= 0.5; w -= 0.1) {
+          if (inside(fx + rx * w, fs + rs * w) && inside(fx - rx * w, fs - rs * w)) {
+            if (!best || w > best.w + 0.05) best = { fx, fs, w };
+            if (w >= 1.6) break search;
+            break;
+          }
+        }
+      }
+      if (!best) best = { fx: ts.x + dx, fs: ts.s + ds, w: ts.box ? 0.8 : 2.4 };
+      const fx = best.fx, fs = best.fs;
+      for (const side of [-1, 1]) list.push([fx + rx * best.w * side, fs + rs * best.w * side, ts.col]);
     }
   }
   const postGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.32, 10); postGeo.translate(0, 0.16, 0);

@@ -2,27 +2,51 @@
 // Runs before (and without) the 3D engine; the engine scripts are loaded when a round starts.
 'use strict';
 
-const CONTROLS_HTML = `
+const CONTROLS_EN = `
   <div class="ctl-grid">
     <div><h4>Walking</h4>
       <p><kbd>↑</kbd><kbd>↓</kbd> walk · <kbd>←</kbd><kbd>→</kbd> turn</p>
-      <p>hold <kbd>Space</kbd> + <kbd>↑</kbd> run – watch your stamina</p>
+      <p>hold <kbd>Shift</kbd> + <kbd>↑</kbd> run – watch your stamina</p>
       <p><kbd>Space</kbd> at your ball: take your stance</p>
       <p><kbd>E</kbd> interact: ball machines, fill a range tee, drop / pick up practice balls, the cart</p></div>
     <div><h4>Shot</h4>
-      <p>move the mouse sideways or <kbd>←</kbd><kbd>→</kbd> to aim (<kbd>Shift</kbd> = fine)</p>
-      <p>pick a club in the bag: click it, mouse wheel, or <kbd>↑</kbd><kbd>↓</kbd></p>
-      <p><b>hold the left button and pull the mouse back</b> for power – push forward for less – <b>release to hit</b></p>
+      <p><b>press and drag</b> left / right on the course to aim (mouse, finger or pen) – or <kbd>←</kbd><kbd>→</kbd> (<kbd>Shift</kbd> = fine)</p>
+      <p>pick a club: click it in the list, mouse wheel, or <kbd>↑</kbd><kbd>↓</kbd></p>
+      <p><b>drag the lever</b> on the half circle to set the strength (or <kbd>+</kbd><kbd>−</kbd>) – it stays where you leave it</p>
+      <p>click <b>SWING</b> (or <kbd>Enter</kbd>) to hit</p>
       <p><kbd>Space</kbd> step away · hold <kbd>Space</kbd> while the ball rolls to fast-forward</p>
       <p><kbd>G</kbd> read the green: arrows flow downhill (on or near the green)</p></div>
     <div><h4>Golf cart</h4>
       <p><kbd>E</kbd> hop on / off · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> drive · <kbd>Space</kbd> brake</p>
       <p><kbd>V</kbd> first / third person · drag with the mouse to look around (360°) · <kbd>C</kbd> look ahead</p></div>
     <div><h4>Game</h4>
-      <p><kbd>M</kbd> big map · <kbd>R</kbd> restart hole · <kbd>N</kbd> sound</p>
+      <p><kbd>M</kbd> big map · <kbd>R</kbd> restart hole · <kbd>N</kbd> sound · <kbd>P</kbd> scenic view (no text, for screenshots)</p>
       <p><kbd>H</kbd> controls · <kbd>Esc</kbd> menu</p>
       <p><kbd>1</kbd>–<kbd>4</kbd> or click a player chip: switch player · hover a chip for statistics</p></div>
   </div>`;
+const CONTROLS_DE = `
+  <div class="ctl-grid">
+    <div><h4>Gehen</h4>
+      <p><kbd>↑</kbd><kbd>↓</kbd> gehen · <kbd>←</kbd><kbd>→</kbd> drehen</p>
+      <p><kbd>Shift</kbd> + <kbd>↑</kbd> gedrückt halten: rennen – achte auf deine Ausdauer</p>
+      <p><kbd>Leertaste</kbd> bei deinem Ball: Ball ansprechen</p>
+      <p><kbd>E</kbd> benutzen: Ballautomaten, Range-Abschlag füllen, Übungsbälle fallen lassen / aufheben, Golfwagen</p></div>
+    <div><h4>Schlag</h4>
+      <p><b>drücken und ziehen</b> nach links / rechts auf dem Platz zum Zielen (Maus, Finger oder Stift) – oder <kbd>←</kbd><kbd>→</kbd> (<kbd>Shift</kbd> = fein)</p>
+      <p>Schläger wählen: in der Liste anklicken, Mausrad oder <kbd>↑</kbd><kbd>↓</kbd></p>
+      <p><b>den Hebel</b> auf dem Halbkreis ziehen, um die Stärke einzustellen (oder <kbd>+</kbd><kbd>−</kbd>) – er bleibt, wo du ihn loslässt</p>
+      <p><b>SCHLAGEN</b> anklicken (oder <kbd>Enter</kbd>) zum Schlagen</p>
+      <p><kbd>Leertaste</kbd> zurücktreten · <kbd>Leertaste</kbd> halten, während der Ball rollt: vorspulen</p>
+      <p><kbd>G</kbd> Grün lesen: Pfeile fliessen bergab (auf oder nahe am Grün)</p></div>
+    <div><h4>Golfwagen</h4>
+      <p><kbd>E</kbd> ein- / aussteigen · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> fahren · <kbd>Leertaste</kbd> bremsen</p>
+      <p><kbd>V</kbd> Ich- / Verfolger-Ansicht · mit der Maus ziehen zum Umschauen (360°) · <kbd>C</kbd> nach vorne schauen</p></div>
+    <div><h4>Spiel</h4>
+      <p><kbd>M</kbd> grosse Karte · <kbd>R</kbd> Loch neu starten · <kbd>N</kbd> Ton · <kbd>P</kbd> Panorama-Modus (ohne Text, für Screenshots)</p>
+      <p><kbd>H</kbd> Steuerung · <kbd>Esc</kbd> Menü</p>
+      <p><kbd>1</kbd>–<kbd>4</kbd> oder Spieler-Chip anklicken: Spieler wechseln · Maus über einen Chip: Statistik</p></div>
+  </div>`;
+function controlsHTML() { return typeof I18N !== 'undefined' && I18N.lang === 'de' ? CONTROLS_DE : CONTROLS_EN; }
 
 const menu = (() => {
   const $ = id => document.getElementById(id);
@@ -187,7 +211,7 @@ const menu = (() => {
     pending = settings; engineState = 'loading'; engineCourse = current; teeOffLabel();
     const r = SWISSGOLF.registry.find(x => x.id === current);
     SWISSGOLF.current = current;
-    const files = r.files.map(f => r.dir + '/' + f).concat(['models/golfcart/cart_model.js', 'lib/three.min.js', 'js/people.js', 'js/trees3d.js', 'js/clubhouse.js', 'js/range.js', 'js/solids.js', 'js/terrain.js', 'js/course.js', 'js/physics.js', 'js/main.js', 'js/sky.js',
+    const files = r.files.map(f => r.dir + '/' + f).concat(['models/golfcart/cart_model.js', 'lib/three.min.js', 'js/people.js', 'js/trees3d.js', 'js/clubhouse.js', 'js/range.js', 'js/solids.js', 'js/wildlife.js', 'js/terrain.js', 'js/course.js', 'js/physics.js', 'js/main.js', 'js/sky.js',
       'js/paths.js', 'js/vegetation.js', 'js/buildings.js', 'js/bunker.js', 'js/effects.js', 'js/greenread.js', 'js/players.js', 'js/cart.js', 'js/ui.js']);
     try {
       for (let i = 0; i < files.length; i++) { progress('Loading ' + files[i].split('/').pop() + '…', 0.3 * i / files.length); await loadScript(files[i]); }
@@ -290,6 +314,11 @@ const menu = (() => {
     ws.value = ws2.value = store.get('weather', 'fair');
     const setW = v => { ws.value = ws2.value = v; store.set('weather', v); if (typeof setWeather === 'function') setWeather(v); };
     ws.onchange = () => setW(ws.value); ws2.onchange = () => setW(ws2.value);
+    const tdS = $('todSel'), tdS2 = $('todSel2'), TOD_LABELS = { morning: 'Morning', midday: 'Midday', evening: 'Evening' };
+    for (const s of [tdS, tdS2]) for (const [k, l] of Object.entries(TOD_LABELS)) s.appendChild(el(`<option value="${k}">${l}</option>`));
+    tdS.value = tdS2.value = TOD_LABELS[store.get('tod', 'midday')] ? store.get('tod', 'midday') : 'midday';
+    const setTd = v => { tdS.value = tdS2.value = v; store.set('tod', v); if (typeof setTimeOfDay === 'function') setTimeOfDay(v); };
+    tdS.onchange = () => setTd(tdS.value); tdS2.onchange = () => setTd(tdS2.value);
     const wd = $('windSel'), wd2 = $('windSel2');
     for (const s of [wd, wd2]) for (const [k, l] of Object.entries(WIND_LABELS)) s.appendChild(el(`<option value="${k}">${l}</option>`));
     wd.value = wd2.value = store.get('wind', 'medium');
@@ -301,7 +330,7 @@ const menu = (() => {
     const td = $('treeDist'), tdv = () => { $('treeDistVal').textContent = td.value >= 1000 ? '1 km' : td.value + ' m'; };
     td.value = store.get('treeDist', '500'); tdv();
     td.oninput = () => { tdv(); store.set('treeDist', td.value); if (typeof setTreeDistance === 'function') setTreeDistance(+td.value); };
-    $('shadowSel').value = store.get('shadows', '1'); $('shadowSel').onchange = () => { store.set('shadows', $('shadowSel').value); note(); };
+    $('shadowSel').value = store.get('shadows', '1'); $('shadowSel').onchange = () => { store.set('shadows', $('shadowSel').value); if (typeof setShadows === 'function') setShadows($('shadowSel').value !== '0'); };
     const snd = () => { const m = store.get('muted', '0') === '1'; $('soundToggle').textContent = m ? 'Off' : 'On'; $('soundToggle').classList.toggle('off', m); };
     $('soundToggle').onclick = () => { const m = store.get('muted', '0') !== '1'; store.set('muted', m ? '1' : '0'); if (typeof sfx !== 'undefined') sfx.setMuted(m); snd(); };
     snd();
@@ -309,7 +338,12 @@ const menu = (() => {
 
   async function init() {
     drawBackground(); addEventListener('resize', drawBackground);
-    $('controlsBody').innerHTML = CONTROLS_HTML;
+    $('controlsBody').innerHTML = controlsHTML();
+    // language selector (top right): English / German
+    const langBtns = () => document.querySelectorAll('#langSel button').forEach(b => b.classList.toggle('on', b.dataset.l === I18N.lang));
+    document.querySelectorAll('#langSel button').forEach(b => b.onclick = () => { I18N.set(b.dataset.l); langBtns(); });
+    langBtns();
+    addEventListener('langchange', () => { $('controlsBody').innerHTML = controlsHTML(); });
     $('mCourses').onclick = () => pane('paneCourses');
     $('mLoad').onclick = () => pane('paneLoad');
     updateLoadButton();

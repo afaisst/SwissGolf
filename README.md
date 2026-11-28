@@ -1,6 +1,6 @@
 # SwissGolf
 
-![SwissGolf – tee shot on hole 1 in Unterengstringen](docs/header.jpg)
+![SwissGolf – morning tee shot on hole 1 in Unterengstringen](docs/header.jpg)
 
 **A realistic golf game on real Swiss golf courses**, built from swisstopo terrain and lidar trees and OpenStreetMap
 course data, running entirely in the browser (three.js, no build step, no server – it even works straight from
@@ -22,44 +22,65 @@ water, paths and buildings come from OpenStreetMap.
 
 - **1 – 4 players** (hot seat). Every player picks a name (printed on the back of the shirt), a colour, male or
   female, the tees (men: white / yellow, women: blue / red) and a cart number – two players can share a cart.
+- **Easy to pick up**: a big help bar at the bottom always shows what you can do right now, with key and mouse
+  icons – walk and run, address the ball, get in the cart, take balls at a machine, and so on.
+- **Aim and swing with mouse or touch**: drag on the course to aim (a white arrow on the ground shows the line),
+  click a club, drag the strength lever on the half circle (a yellow ring shows where the ball will land) and
+  press **SWING**. It works the same on iPads and touch screens.
 - **Realistic ball flight**: club speeds, launch, spin, drag and lift, wind and gusts, bounce and roll depending on
   the surface (green, fringe, fairway, rough, bunker, path …), trees that catch or deflect the ball, cups that lip out.
 - **Rules of Golf**: penalty areas (Rule 17) with back-on-the-line, lateral and stroke-and-distance relief, out of
   bounds (Rule 18.2 / Model Local Rule E-5), honour on the tee, score card with statistics (fairways, putts,
-  penalties, longest drive).
-- **Golf carts**: drive to your ball, first or third person view, look around freely.
+  penalties, longest drive). After a hole you walk or drive on to the next tee (or jump straight there).
+- **Golf carts**: drive to your ball with a speedometer, first or third person view, look around freely.
 - **Green reading**: arrows flow down the slope of the green.
 - **Ball cam**: a TV-style inset follows the ball while the main view stays with the golfer.
-- **Weather**: sunny, fair, cloudy, overcast, fog and rain, with wind from any direction.
+- **Weather and light**: sunny, fair, cloudy, overcast, fog and rain, wind from any direction, drifting clouds,
+  and **morning / midday / evening** with the sun in the right place – warm light and long shadows early and late.
+- **A living course**: ducks on the ponds, Canada geese grazing in the rough (they walk off when you come close –
+  and if you hit one with the ball, feathers fly), flocks of birds and red kites overhead, guests on the club
+  house terrace who wave and greet you, reeds along the water, a bench by the 6th tee.
 - **Practice** (Unterengstringen): get a basket of 10 balls at the machine on the **driving range** and fill a tee,
   or take a ball to the **practice putting green** with its nine flags – drop it anywhere and putt. Practice shots
   never count.
-- **Save / load** a round in the browser.
+- **Scenic mode**: the camera button (or `P`) hides every bit of text for clean screenshots.
+- **English and German** (switch on the start page), **save / load** a round in the browser.
 
 <p>
-  <img src="docs/gameplay.jpg" width="49%" alt="Addressing the ball with the club selection">
-  <img src="docs/range.jpg" width="49%" alt="Driving range tee with a pile of balls">
+  <img src="docs/gameplay.jpg" width="49%" alt="Addressing the ball: drag to aim, strength lever and SWING button">
+  <img src="docs/cart.jpg" width="49%" alt="Driving the golf cart with the speedometer and the help bar">
 </p>
-<p><img src="docs/clubhouse.jpg" width="99%" alt="Restaurant terrace at the club house"></p>
+<p>
+  <img src="docs/range.jpg" width="49%" alt="Driving range tee">
+  <img src="docs/wildlife.jpg" width="49%" alt="Canada geese grazing in the rough">
+</p>
+<p>
+  <img src="docs/evening.jpg" width="49%" alt="Evening light with long shadows">
+  <img src="docs/clubhouse.jpg" width="49%" alt="Restaurant terrace at the club house">
+</p>
 
 ## Controls
 
+The help bar at the bottom of the screen shows the keys you need at every moment; this is the full list.
+
 | | |
 | --- | --- |
-| **Walk** | `↑` `↓` walk · `←` `→` turn · hold `Space` + `↑` to run (watch your stamina) |
-| **Address the ball** | `Space` right at your ball |
-| **Aim** | move the mouse sideways or `←` `→` (`Shift` = fine) |
-| **Club** | click it in the bag, mouse wheel or `↑` `↓` |
-| **Swing** | hold the left mouse button and **pull the mouse back** for power, push forward for less, **release to hit** |
-| **During the shot** | `Space` step away · hold `Space` while the ball rolls to fast-forward |
-| **Interact** `E` | get on / off the cart, take balls at a ball machine, fill a range tee, drop / pick up a practice ball |
+| **Walk** | `↑` `↓` walk · `←` `→` turn · hold `Shift` to run (watch your stamina) |
+| **Address the ball** | `Space` right at your ball (`Space` again steps away) |
+| **Aim** | press and drag left / right on the course (mouse, finger or pen), or `←` `→` (`Shift` = fine) |
+| **Club** | click it in the club list, mouse wheel or `↑` `↓` |
+| **Strength** | drag the lever on the half circle (or `+` `−`) – it starts at 0 % and stays where you leave it |
+| **Swing** | click **SWING** (or `Enter`) |
+| **Ball rolling** | hold `Space` to fast-forward |
+| **Interact** `E` | get in / out of the cart, take balls at a ball machine, fill a range tee, drop / pick up a practice ball |
 | **Cart** | `↑` `↓` `←` `→` drive · `Space` brake · `V` first / third person · drag the mouse to look around · `C` look ahead |
 | **Green** | `G` read the green |
-| **Game** | `M` big map · `R` restart the hole · `N` sound · `H` controls · `Esc` menu (save, settings, score card) |
+| **Map** | `M` or the button in its corner: big map |
+| **Game** | `R` restart the hole · `N` sound · `P` scenic mode · `H` controls · `Esc` menu (save, settings, score card) |
 | **Players** | `1` – `4` or click a player chip to switch · hover a chip for statistics |
 
-Settings (in the menu, also during a round): sound, weather, wind, shadows, tall grass, and how far detailed trees
-are drawn (150 m – 1 km).
+Settings (in the menu, also during a round): sound, weather, wind, time of day, shadows, tall grass, and how far
+detailed trees are drawn (150 m – 1 km). The language (EN / DE) is chosen at the top right of the start page.
 
 ## Project layout
 

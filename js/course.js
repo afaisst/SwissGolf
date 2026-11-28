@@ -380,6 +380,20 @@ function initCourse() {
   for (const g of FEAT.greens) fitGreen(g);
   COURSE.holes = {};
   for (const no of HOLE_NOS) COURSE.holes[no] = holeInfo(no);
+  // a tee spot with no tee box in the map data gets a small mown tee box of its own (7 m × 5 m along the hole)
+  for (const no of HOLE_NOS) {
+    const h = COURSE.holes[no];
+    for (const ts of Object.values(h.teeSpots)) {
+      if (ts.box && polyDist(ts.x, ts.s, ts.box.pts) < -0.3) continue;
+      let k = 0, bd = 1e9; h.lineSamples.forEach((p, i) => { const d = Math.hypot(p[0] - ts.x, p[1] - ts.s); if (d < bd) { bd = d; k = i; } });
+      const a = h.lineSamples[Math.max(0, k - 3)], b = h.lineSamples[Math.min(h.lineSamples.length - 1, k + 8)];
+      let dx = b[0] - a[0], ds = b[1] - a[1]; const dl = Math.hypot(dx, ds) || 1; dx /= dl; ds /= dl;
+      const L = 3.5, W = 2.5, cx = ts.x + dx * 1.2, cs = ts.s + ds * 1.2, pts = [];
+      for (const [u, v] of [[-L, -W], [L, -W], [L, W], [-L, W], [-L, -W]]) pts.push([cx + dx * u + ds * v, cs + ds * u - dx * v]);
+      const f = { t: { g: 'tee', made: 1 }, pts, bb: bbox(pts) };
+      FEAT.tees.push(f); fillPoly(f.pts, i => { CLS[i] = S_TEE; }); levelTee(f); ts.box = f;
+    }
+  }
 }
 // Hole geometry from the OSM `golf=hole` line: green at its end, tee spots along it by scorecard length.
 function holeInfo(no) {
@@ -387,6 +401,9 @@ function holeInfo(no) {
   const meta = COURSE_DEF.holes[no] || { par: 4, tees: { white: 0 } };
   if (!raw) throw new Error('hole ' + no + ' not found in the OpenStreetMap data');
   const line = raw.lines[0].map(([E, N]) => lv95ToHole(E, N));
+  // OSM hole lines run tee → green; a few are drawn the other way round (Les Bois 12): turn those around
+  { const md = (pt, L) => L.length ? Math.min(...L.map(f => polyDist(pt[0], pt[1], f.pts))) : 1e9, a = line[0], e = line[line.length - 1];
+    if (md(a, FEAT.greens) + md(e, FEAT.tees) < md(e, FEAT.greens) + md(a, FEAT.tees)) line.reverse(); }
   const end = line[line.length - 1];
   let green = FEAT.greens[0], best = 1e9;
   for (const g of FEAT.greens) { const d = polyDist(end[0], end[1], g.pts); if (d < best) { best = d; green = g; } }

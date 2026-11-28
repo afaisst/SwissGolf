@@ -16,7 +16,34 @@ const WEATHER_PRESETS = {
 const WIND_LEVELS = { calm: { range: [0, 0.8], label: 'No wind' }, medium: { range: [2.5, 5.5], label: 'Medium' }, strong: { range: [7, 11], label: 'Strong' } };
 const WEATHER = { rain: 0, fog: null, wind: (() => { try { return localStorage.getItem('swissgolf.wind') || 'medium'; } catch (e) { return 'medium'; } })(),
   preset: (() => { try { return localStorage.getItem('swissgolf.weather') || 'fair'; } catch (e) { return 'fair'; } })(), cover: 0.42, density: 0.9, haze: 0.5, sun: 0.9, cloudOffset: new THREE.Vector2() };
-let skyMesh = null, cloudMesh = null, rainMesh = null;
+let skyMesh = null, cloudMesh = null, rainMesh = null, envSky = null, envScene = null, pmremGen = null;
+// Time of day: compass azimuth (0 = north, 90 = east) and elevation of the sun, light colour and strength.
+// Low sun: warm/red light, long shadows, a warmer haze and a slightly darker exposure.
+const TOD_PRESETS = {
+  morning: { az: 102, el: 14, col: [1.0, 0.74, 0.5], light: 0.82, fog: [1.02, 0.93, 0.86], hemi: [0.86, 0.86, 0.92], exp: 0.94, label: 'Morning' },
+  midday:  { az: 180, el: 58, col: [1.0, 0.95, 0.86], light: 1.0,  fog: [1, 1, 1],          hemi: [0.81, 0.90, 1.0],  exp: 1.0,  label: 'Midday' },
+  evening: { az: 262, el: 8,  col: [1.0, 0.5, 0.25], light: 0.72, fog: [1.06, 0.86, 0.72], hemi: [0.92, 0.80, 0.80], exp: 0.9,  label: 'Evening' },
+};
+WEATHER.tod = (() => { try { const v = localStorage.getItem('swissgolf.tod'); return TOD_PRESETS[v] ? v : 'midday'; } catch (e) { return 'midday'; } })();
+function placeSun(name) {
+  const t = TOD_PRESETS[name] || TOD_PRESETS.midday;
+  // world: +X = east, -Z = north; three's spherical theta 0 = +Z (south), 90° = +X (east) → theta = 180° - azimuth
+  sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - t.el), THREE.MathUtils.degToRad(180 - t.az));
+  return t;
+}
+placeSun(WEATHER.tod);
+function setTimeOfDay(name) {
+  if (!TOD_PRESETS[name]) name = 'midday';
+  WEATHER.tod = name; placeSun(name);
+  try { localStorage.setItem('swissgolf.tod', name); } catch (e) { }
+  if (!skyMesh) return;
+  skyMesh.material.uniforms.sunPosition.value.copy(sunDir);
+  cloudMesh.material.uniforms.uSun.value.copy(sunDir);
+  // re-light the reflections (environment map) from the new sky
+  envSky.material.uniforms.sunPosition.value.copy(sunDir);
+  const old = scene.environment; scene.environment = pmremGen.fromScene(envScene).texture; if (old) old.dispose();
+  setWeather(WEATHER.preset);
+}
 
 function makeSkyMesh(scale) {
   const sky = new THREE.Sky(); sky.scale.setScalar(scale);
@@ -36,7 +63,7 @@ const CLOUD_VS = `
 const CLOUD_FS = `
   uniform float uTime, uCover, uDensity, uDark;
   uniform vec2 uOffset;
-  uniform vec3 uSun, uSunCol, uSkyCol;
+  uniform vec3 uSun, uSunCol, uSkyCol, uTint;
   varying vec3 vDir;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
@@ -45,7 +72,7 @@ const CLOUD_FS = `
   }
   float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
   float cloud(vec2 p) {
-    float n = fbm(p) * 0.75 + fbm(p * 3.1 + 5.0) * 0.25;
+    float n = fbm(p) * 0.75 + fbm(p * 3.1 + 5.0 + vec2(uTime * 0.012, -uTime * 0.008)) * 0.25;
     return smoothstep(1.0 - uCover, 1.0 - uCover + 0.32, n);
   }
   void main() {
@@ -59,7 +86,7 @@ const CLOUD_FS = `
     float sh = cloud(p + toSun) * 0.6 + cloud(p + toSun * 2.3) * 0.4;
     float lit = clamp(1.0 - sh * 0.75 * uDensity, 0.0, 1.0);
     float mu = max(dot(d, uSun), 0.0);
-    vec3 col = mix(vec3(0.55, 0.58, 0.64) * (1.15 - 0.4 * uCover), vec3(1.0, 0.99, 0.96), lit);
+    vec3 col = mix(vec3(0.55, 0.58, 0.64) * (1.15 - 0.4 * uCover), vec3(1.0, 0.99, 0.96) * uTint, lit);
     col += uSunCol * pow(mu, 12.0) * 0.6 * (1.0 - c * 0.6) * (1.0 - uDark);   // silver lining near the sun
     col *= 1.0 - 0.62 * uDark * (1.0 - 0.35 * lit);                     // rain clouds: dark grey, darkest where thick
     float fade = smoothstep(0.03, 0.3, d.y);                            // thin out towards the horizon
@@ -70,14 +97,14 @@ const CLOUD_FS = `
 
 function initSky() {
   skyMesh = makeSkyMesh(30000); skyMesh.renderOrder = -10; scene.add(skyMesh);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene(); envScene.add(makeSkyMesh(1000));
-  scene.environment = pmrem.fromScene(envScene).texture;
+  pmremGen = new THREE.PMREMGenerator(renderer);
+  envScene = new THREE.Scene(); envSky = makeSkyMesh(1000); envScene.add(envSky);
+  scene.environment = pmremGen.fromScene(envScene).texture;
   cloudMesh = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), new THREE.ShaderMaterial({
     vertexShader: CLOUD_VS, fragmentShader: CLOUD_FS, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false,
     uniforms: {
       uTime: { value: 0 }, uDark: { value: 0 }, uCover: { value: WEATHER.cover }, uDensity: { value: WEATHER.density }, uOffset: { value: WEATHER.cloudOffset },
-      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color(1.0, 0.92, 0.78) }, uSkyCol: { value: new THREE.Color(0.72, 0.8, 0.88) },
+      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color(1.0, 0.92, 0.78) }, uSkyCol: { value: new THREE.Color(0.72, 0.8, 0.88) }, uTint: { value: new THREE.Color(1, 1, 1) },
     }
   }));
   cloudMesh.renderOrder = -9; cloudMesh.frustumCulled = false;
@@ -90,17 +117,24 @@ function setWeather(name) {
   if (!cloudMesh) return;
   const u = cloudMesh.material.uniforms; u.uCover.value = p.cover; u.uDensity.value = p.density;
   const su = skyMesh.material.uniforms; su.turbidity.value = 2.5 + 6 * p.haze; su.rayleigh.value = 1.1 - 0.5 * p.haze;
-  sunLight.intensity = 2.7 * p.sun;
-  hemiLight.intensity = p.rain ? 0.55 : 0.5 + 0.35 * (1 - p.sun);
-  scene.fog.color.setRGB(0.70 + 0.05 * p.haze, 0.78, 0.85 - 0.05 * p.haze);
+  const t = TOD_PRESETS[WEATHER.tod] || TOD_PRESETS.midday;
+  const k = Math.min(1, p.sun * 1.1);                       // how much of the time-of-day colour survives the cloud cover
+  const mixc = (a, w) => a.map(v => 1 + (v - 1) * w);
+  sunLight.intensity = 2.7 * p.sun * t.light;
+  sunLight.color.setRGB(...mixc(t.col, k)).multiply(new THREE.Color(1.0, 0.97, 0.92));
+  hemiLight.intensity = (p.rain ? 0.55 : 0.32 + 0.53 * (1 - p.sun)) * (0.85 + 0.15 * t.light);   // less fill light in sunshine → darker, crisper shadows
+  hemiLight.color.setRGB(...mixc(t.hemi.map((v, i) => v / [0.81, 0.90, 1.0][i]), k)).multiply(new THREE.Color(0xcfe6ff));
+  const ft = mixc(t.fog, 0.4 + 0.6 * k);
+  scene.fog.color.setRGB((0.70 + 0.05 * p.haze) * ft[0], 0.78 * ft[1], (0.85 - 0.05 * p.haze) * ft[2]);
   scene.fog.near = 350 - 200 * p.haze; scene.fog.far = 5200 - 2800 * p.haze;
-  if (p.fog) { scene.fog.near = p.fog[0]; scene.fog.far = p.fog[1]; scene.fog.color.setRGB(...p.fogCol); }
+  if (p.fog) { scene.fog.near = p.fog[0]; scene.fog.far = p.fog[1]; scene.fog.color.setRGB(...p.fogCol.map((v, i) => v * ft[i])); }
   u.uSkyCol.value.copy(scene.fog.color); u.uDark.value = p.dark || 0;
+  u.uSunCol.value.setRGB(...mixc(t.col, k)); u.uTint.value.setRGB(...mixc(t.col, 0.55 * k));
   // thick fog / rain: the sky dome is replaced by the fog colour, so looking up you are inside the weather too
   skyMesh.visible = !p.hideSky;
   cloudMesh.visible = !(p.hideSky && !p.rain);
   scene.background = p.hideSky ? scene.fog.color : null;
-  renderer.toneMappingExposure = 0.62 * (0.8 + 0.2 * p.sun) * (p.exposure || 1);
+  renderer.toneMappingExposure = 0.62 * (0.8 + 0.2 * p.sun) * (p.exposure || 1) * t.exp;
   if (!rainMesh) buildRain();
   rainMesh.visible = !!p.rain;
   if (typeof sfx !== 'undefined') sfx.rain(p.rain ? 1 : 0);
@@ -111,8 +145,8 @@ function updateSky(dt) {
   cloudMesh.position.copy(camera.position);
   // clouds drift with the (upper) wind
   // the cloud pattern moves the same way as the wind (offset is subtracted in the shader's frame)
-  WEATHER.cloudOffset.x -= (wind.base.x * 0.6 + 1.2) * dt * 0.0016;
-  WEATHER.cloudOffset.y -= (wind.base.z * 0.6 + 0.6) * dt * 0.0016;
+  WEATHER.cloudOffset.x -= (wind.base.x * 0.6 + 1.2) * dt * 0.006;
+  WEATHER.cloudOffset.y -= (wind.base.z * 0.6 + 0.6) * dt * 0.006;
   cloudMesh.material.uniforms.uTime.value += dt;
   if (rainMesh && rainMesh.visible) {
     const u = rainMesh.material.uniforms, v = u.uVel.value;

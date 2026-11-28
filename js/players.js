@@ -100,7 +100,7 @@ function updateBeacons() {
   for (const p of PLAYERS) {
     const active = p.i === CUR, onTee = active ? game.ballOnTee : p.ballOnTee;
     const d = camera.position.distanceTo(p.ball);
-    p.beacon.visible = !p.holed && (active || !onTee) && d > 12 && (game.mode === 'walk' || game.mode === 'cart');
+    p.beacon.visible = !p.holed && (active || !onTee) && d > 12 && (game.mode === 'walk' || game.mode === 'cart') && !document.body.classList.contains('scenic');   // scenic mode: no beacons
     if (!p.beacon.visible) continue;
     p.beacon.position.set(p.ball.x, p.ball.y + 7, p.ball.z);
     const w = Math.max(1, d / 40) * (active ? 1 : 0.75); p.beacon.scale.set(w, 1, w);

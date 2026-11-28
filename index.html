@@ -27,6 +27,7 @@
   <div id="playerTip" class="panel hidden"></div>
   <div id="topRight">
     <div class="iconbar">
+      <button id="btnScenic" title="Scenic view – hide all text (P)"></button>
       <button id="btnHelp" title="Controls (H)"></button>
       <button id="btnSound" title="Sound (N)"></button>
       <button id="btnMenu" title="Menu (Esc)"></button>
@@ -40,16 +41,16 @@
     </div>
   </div>
 
-  <div id="mapWrap" class="panel" title="Click or press M to enlarge"><canvas id="map" width="220" height="330"></canvas></div>
+  <div id="mapWrap" class="panel" title="Click or press M to enlarge"><button id="mapExpand" title="Enlarge / shrink the map (M)"></button><canvas id="map" width="220" height="330"></canvas></div>
 
   <div id="bag" class="panel hidden">
-    <div class="bag-head">Bag <span>wheel · ↑↓ · <kbd>B</kbd> to click</span></div>
+    <div class="bag-head">Clubs <span>click to choose</span></div>
     <div id="bagList"></div>
     <div class="bag-foot"><span class="badge">★</span> recommended</div>
   </div>
 
   <div id="shotPanel" class="hidden">
-    <svg id="gauge" viewBox="0 0 200 112">
+    <svg id="gauge" viewBox="0 0 200 106">
       <defs><linearGradient id="gGrad" x1="0" x2="1"><stop offset="0" stop-color="#7be07b"/><stop offset=".75" stop-color="#ffd24a"/><stop offset="1" stop-color="#ff5a4a"/></linearGradient></defs>
       <path d="M22 96 A78 78 0 0 1 178 96" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="15" stroke-linecap="round"/>
       <path d="M22 96 A78 78 0 0 1 178 96" fill="none" stroke="url(#gGrad)" stroke-opacity=".25" stroke-width="15"/>
@@ -58,25 +59,41 @@
         <line x1="22" y1="96" x2="10" y2="96"/><line x1="44.8" y1="40.8" x2="36.3" y2="32.3"/><line x1="100" y1="18" x2="100" y2="6"/><line x1="155.2" y1="40.8" x2="163.7" y2="32.3"/><line x1="178" y1="96" x2="190" y2="96"/>
       </g>
       <line id="gTarget" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-      <text id="gTargetLbl" class="g-small" text-anchor="middle"></text>
-      <text id="gPct" x="100" y="70" text-anchor="middle" class="g-pct"></text>
-      <text id="gClub" x="100" y="92" text-anchor="middle" class="g-club"></text>
+            <!-- wide invisible band: press anywhere on the arc to move the lever there -->
+      <path id="gBand" class="g-hit" d="M22 96 A78 78 0 0 1 178 96" fill="none" stroke="rgba(0,0,0,0)" stroke-width="34"/>
+      <g id="gLever" class="g-hit">
+        <g class="lever-arrows"><path d="M-25 0 l9 -7 v14z"/><path d="M25 0 l-9 -7 v14z"/></g>
+        <circle r="12" fill="#fff" stroke="#1d2a12" stroke-width="2.5"/>
+        <line x1="-4" y1="-5" x2="-4" y2="5" stroke="#1d2a12" stroke-width="2"/><line x1="0" y1="-5" x2="0" y2="5" stroke="#1d2a12" stroke-width="2"/><line x1="4" y1="-5" x2="4" y2="5" stroke="#1d2a12" stroke-width="2"/>
+      </g>
+      <text id="gPct" x="100" y="60" text-anchor="middle" class="g-pct"></text>
+      <g id="gSwing" class="g-hit"><rect x="56" y="70" width="88" height="30" rx="15"/><text x="100" y="91" text-anchor="middle">SWING</text></g>
     </svg>
-    <div id="gInfo"></div>
-    <div id="gHint"></div>
   </div>
 
+  <div id="actionBar"></div>
+  <div id="speedo" class="hidden">
+    <svg viewBox="0 0 160 112">
+      <defs><linearGradient id="spGrad" x1="0" x2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#5fd35f"/><stop offset="1" stop-color="#ff4a3a"/></linearGradient></defs>
+      <path d="M16 92 A64 64 0 0 1 144 92" fill="none" stroke="url(#spGrad)" stroke-width="10" stroke-linecap="round"/>
+      <g id="spTicks" stroke="#fff" stroke-width="2"></g>
+      <g id="spLbls" class="sp-lbl"></g>
+      <line id="spNeedle" x1="80" y1="92" x2="80" y2="38" stroke="#ff3b2f" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="80" cy="92" r="6" fill="#fff" stroke="#222" stroke-width="2"/>
+      <text id="spVal" x="80" y="78" text-anchor="middle" class="sp-val">0</text>
+      <text x="80" y="108" text-anchor="middle" class="sp-unit">km/h</text>
+    </svg>
+  </div>
   <div id="prompt" class="panel"></div>
   <div id="stamina"><div id="stamFill"></div></div>
 </div>
 <div id="msg"></div>
-<div id="aimDot"></div>
-<div id="aimFree">Click to take aim again</div>
 <div id="pinLabel"><span class="pf"></span><span id="pinDist"></span></div>
 
 <!-- ================= front page (menu.js) ================= -->
 <div id="menu">
   <canvas id="menuBg"></canvas>
+  <div id="langSel" title="Language / Sprache"><button data-l="en">EN</button><button data-l="de">DE</button></div>
   <div class="menu-left">
     <div class="brand">Swiss<span>Golf</span></div>
     <div class="tagline">Real Swiss golf courses – real terrain, real trees.</div>
@@ -111,6 +128,7 @@
           <button id="plAdd" class="pl-add">+ Add player</button>
           <label>Start at</label><select id="startHole"></select>
           <div class="row2"><div><label>Weather</label><select id="weatherSel"></select></div><div><label>Wind</label><select id="windSel"></select></div></div>
+          <label>Time of day</label><select id="todSel"></select>
           <button id="teeOff" class="big">Tee off</button>
         </div>
       </div>
@@ -122,6 +140,7 @@
       <div class="set"><span>Sound</span><button id="soundToggle" class="toggle">On</button></div>
       <div class="set"><span>Weather</span><select id="weatherSel2"></select></div>
       <div class="set"><span>Wind</span><select id="windSel2"></select></div>
+      <div class="set"><span>Time of day</span><select id="todSel2"></select></div>
       <div class="set"><span>Shadows</span><select id="shadowSel"><option value="1">On</option><option value="0">Off (faster)</option></select></div>
       <div class="set"><span>Detailed trees up to</span><span class="range"><input type="range" id="treeDist" min="150" max="1000" step="50"><b id="treeDistVal"></b></span></div>
       <div class="set"><span>Tall grass &amp; flowers</span><select id="grassSel"><option value="0">Off</option><option value="0.5">Some</option><option value="1">Full</option></select></div>
@@ -141,6 +160,9 @@
      The menu loads the chosen course's data and the 3D engine (js/*.js, lib/three.min.js) on demand. -->
 <script src="js/utils.js"></script>
 <script src="maps/courses.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/menu.js"></script>
+<script>I18N.start();</script>
+<button id="scenicExit" title="Show the game again (P / Esc)"></button>
 </body>
 </html>

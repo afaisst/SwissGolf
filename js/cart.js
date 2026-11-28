@@ -333,10 +333,10 @@ const CART_RULE_MSG = { green: 'Carts are not allowed on the green', bunker: 'Ke
 function updateCart(dt) {
   const up = keys.ArrowUp, down = keys.ArrowDown, hand = keys.Space;
   let v = CART.speed;
-  if (up) v += (v < 0 ? 5 : 2.4 * (1 - Math.max(0, v) / CART.MAX_FWD * 0.6)) * dt;
-  else if (down) v -= (v > 0.1 ? 5 : 1.6) * dt;
-  else v -= Math.sign(v) * Math.min(Math.abs(v), 0.9 * dt);
-  if (hand) v -= Math.sign(v) * Math.min(Math.abs(v), 7 * dt);
+  if (up) v += (v < 0 ? 10 : 2.4 * (1 - Math.max(0, v) / CART.MAX_FWD * 0.6)) * dt;
+  else if (down) v -= (v > 0.1 ? 10 : 1.6) * dt;   // braking: twice as strong as before
+  else v -= Math.sign(v) * Math.min(Math.abs(v), 2.0 * dt);   // coasting slows the cart down quickly
+  if (hand) v -= Math.sign(v) * Math.min(Math.abs(v), 14 * dt);
   v -= GRAV * Math.sin(CART.pitch) * 0.35 * dt; // hills slow you down / speed you up
   v = clamp(v, -CART.MAX_REV, CART.MAX_FWD);
   // steering (less lock at speed)
@@ -383,8 +383,8 @@ function updateCart(dt) {
   }
   // HUD prompt
   const d = Math.hypot(CART.x - game.ball.x, CART.z - game.ball.z);
-  const pr = $('prompt'); pr.style.display = 'block';
-  pr.innerHTML = `<b>${(Math.abs(v) * 3.6).toFixed(0)} km/h</b> &nbsp;·&nbsp; Ball: <b>${fmt(d)}</b> &nbsp;·&nbsp; <b>E</b> get out · <b>V</b> view · Drag the mouse to look around (<b>C</b> centre) · Space brake`;
+  $('prompt').style.display = 'none';      // the keys are in the big help bar, the speed on the dial
+  speedo(Math.abs(v) * 3.6);
 }
 
 // ---------- driver's head: mouse look + inertia ----------
@@ -454,4 +454,24 @@ function drawCartOnMap(ctx, P) {
   ctx.fillStyle = '#fff'; ctx.strokeStyle = '#c8102e'; ctx.lineWidth = 1.5;
   ctx.fillRect(-3, -5, 6, 10); ctx.strokeRect(-3, -5, 6, 10);
   ctx.restore();
+}
+
+// ---------- speedometer: 0–25 km/h on a half dial, white → green → red ----------
+const SPEEDO_MAX = 25;
+let speedoBuilt = false;
+function speedo(kmh) {
+  const el = $('speedo'); if (!el) return;
+  if (!speedoBuilt) {
+    speedoBuilt = true;
+    let t = '', l = '';
+    for (let k = 0; k <= SPEEDO_MAX; k += 5) {
+      const a = Math.PI * (1 - k / SPEEDO_MAX), c = Math.cos(a), sn = Math.sin(a);
+      t += `<line x1="${80 + c * 56}" y1="${92 - sn * 56}" x2="${80 + c * 48}" y2="${92 - sn * 48}"/>`;
+      l += `<text x="${80 + c * 77}" y="${96 - sn * 77}" text-anchor="middle">${k}</text>`;
+    }
+    $('spTicks').innerHTML = t; $('spLbls').innerHTML = l;
+  }
+  const f = Math.min(1, kmh / SPEEDO_MAX), a = Math.PI * (1 - f);
+  $('spNeedle').setAttribute('x2', (80 + Math.cos(a) * 54).toFixed(1)); $('spNeedle').setAttribute('y2', (92 - Math.sin(a) * 54).toFixed(1));
+  $('spVal').textContent = kmh.toFixed(0);
 }

@@ -5,6 +5,9 @@ const ICON = {
   help: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 16.2a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Zm1.6-6.1c-.8.5-1 .8-1 1.6v.4h-2v-.5c0-1.5.6-2.2 1.6-2.9.8-.5 1.1-.9 1.1-1.5 0-.8-.6-1.3-1.4-1.3-.9 0-1.5.6-1.6 1.5H8.2C8.3 7.3 9.8 6 12.2 6c2.2 0 3.7 1.2 3.7 3.1 0 1.3-.7 2.2-2.3 3Z"/></svg>',
   soundOn: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4Zm-2.5-8.8v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6Z"/></svg>',
   soundOff: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Zm16.6 3 2.2-2.2-1.4-1.4-2.2 2.2-2.2-2.2-1.4 1.4 2.2 2.2-2.2 2.2 1.4 1.4 2.2-2.2 2.2 2.2 1.4-1.4-2.2-2.2Z"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M9 4 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9Zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>',
+  expand: '<svg viewBox="0 0 24 24"><path d="M4 4h7v2H7.4l4.3 4.3-1.4 1.4L6 7.4V11H4V4Zm16 16h-7v-2h3.6l-4.3-4.3 1.4-1.4 4.3 4.3V13h2v7Z"/></svg>',
+  shrink: '<svg viewBox="0 0 24 24"><path d="M11 11H4V9h3.6L3.3 4.7l1.4-1.4L9 7.6V4h2v7Zm2 2h7v2h-3.6l4.3 4.3-1.4 1.4-4.3-4.3V20h-2v-7Z"/></svg>',
   menu: '<svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z"/></svg>',
 };
 
@@ -18,8 +21,11 @@ const ui = (() => {
 
   /* ---------- set-up (the front page itself lives in menu.js) ---------- */
   function initMenu() {
-    $('helpBody').innerHTML = CONTROLS_HTML;
-    $('btnHelp').innerHTML = ICON.help; $('btnMenu').innerHTML = ICON.menu;
+    $('helpBody').innerHTML = controlsHTML();
+    addEventListener('langchange', () => { $('helpBody').innerHTML = controlsHTML(); });
+    $('btnHelp').innerHTML = ICON.help; $('btnMenu').innerHTML = ICON.menu; $('btnScenic').innerHTML = ICON.camera; $('scenicExit').innerHTML = ICON.camera; mapIcon();
+    $('btnScenic').onclick = () => toggleScenic(true); $('scenicExit').onclick = () => toggleScenic(false);
+    $('mapExpand').onclick = e => { e.stopPropagation(); toggleMap(); };
     $('btnHelp').onclick = () => toggleHelp();
     $('btnMenu').onclick = () => togglePause();
     $('btnSound').onclick = () => sfx.setMuted(!sfx.muted);
@@ -34,6 +40,10 @@ const ui = (() => {
     $('pMenu').onclick = () => { togglePause(false); toMainMenu(); };
     soundIcon();
   }
+  // scenic mode: every bit of text and HUD goes away – for screenshots. P, Esc or the faint camera button brings it back.
+  function toggleScenic(on) { on = on ?? !document.body.classList.contains('scenic'); document.body.classList.toggle('scenic', on); }
+  function mapIcon() { $('mapExpand').innerHTML = (typeof game !== 'undefined' && game.mapBig) ? ICON.shrink : ICON.expand; }
+  function toggleMap() { game.mapBig = !game.mapBig; $('mapWrap').classList.toggle('big', game.mapBig); mapIcon(); }
   function soundIcon() { $('btnSound').innerHTML = sfx.muted ? ICON.soundOff : ICON.soundOn; }
   function loading(text, f) { menu.progress(text, 0.3 + 0.7 * f); }
   function ready() { readyFlag = true; menu.engineReady(); }
@@ -158,8 +168,8 @@ const ui = (() => {
     const btns = $('cardBtns'); btns.innerHTML = '';
     const add = (label, key, fn, cls = '') => { const b = el(`<button class="${cls}">${label}${key ? ` <kbd>${key}</kbd>` : ''}</button>`); b.onclick = fn; btns.appendChild(b); };
     if (holeOut && next) {
-      add(`Jump to hole ${next}`, 'Enter', () => goToHole(next, 'tee'), 'primary');
-      add(`Walk / drive to hole ${next}`, 'W', () => goToHole(next, 'walk'));
+      add(`Walk / drive to hole ${next}`, 'Enter', () => goToHole(next, 'walk'), 'primary');
+      add(`Jump to hole ${next}`, 'J', () => goToHole(next, 'tee'));
       add('Replay this hole', 'R', () => startHole(game.tee));
     } else if (holeOut) {
       add('Play another round', 'Enter', newRound, 'primary');
@@ -222,6 +232,8 @@ const ui = (() => {
   // keys while overlays are open; returns true when the key was used
   function key(e) {
     if (game.mode === 'intro') return true;
+    if (e.code === 'Escape' && document.body.classList.contains('scenic')) { toggleScenic(false); return true; }
+    if (e.code === 'KeyP' && !overlayOpen()) { toggleScenic(); return true; }
     if (e.code === 'Escape') {
       if (!$('setOverlay').classList.contains('hidden')) { toggleSettings(false); togglePause(true); }
       else if (!$('helpOverlay').classList.contains('hidden')) toggleHelp(false);
@@ -236,7 +248,7 @@ const ui = (() => {
       if (card.mode === 'confirm') { if (e.code === 'Enter') card.confirm(); return true; }
       const next = nextHoleNo();
       if (card.mode === 'next') {
-        if (e.code === 'Enter') goToHole(next, 'tee'); else if (e.code === 'KeyW') goToHole(next, 'walk'); else if (e.code === 'KeyR') startHole(game.tee);
+        if (e.code === 'Enter' || e.code === 'KeyW') goToHole(next, 'walk'); else if (e.code === 'KeyJ') goToHole(next, 'tee'); else if (e.code === 'KeyR') startHole(game.tee);
       } else if (card.mode === 'done' && e.code === 'Enter') newRound();
       return true;
     }
@@ -281,14 +293,55 @@ const ui = (() => {
     $('gFill').style.stroke = p > 0.92 ? '#ff5a4a' : p > 0.75 ? '#ffd24a' : '#7be07b';
     const rp = recommendedPower(lie), [tx, ty] = arcPoint(rp, ARC_R + 14), [ix, iy] = arcPoint(rp, ARC_R - 14);
     $('gTarget').setAttribute('x1', ix); $('gTarget').setAttribute('y1', iy); $('gTarget').setAttribute('x2', tx); $('gTarget').setAttribute('y2', ty);
-    const [lx, ly] = arcPoint(rp, ARC_R + 24); $('gTargetLbl').setAttribute('x', lx); $('gTargetLbl').setAttribute('y', ly);
-    $('gTargetLbl').textContent = 'pin';
-    $('gPct').textContent = charging ? Math.round(p * 100) + '%' : '';
-    $('gClub').textContent = c.name;
-    const d = distToPin(game.ball.x, game.ball.z);
-    if (charging) $('gInfo').textContent = c.putter ? `rolls ≈ ${fmt(game.predCur ? game.predCur.carry : 0)} · hole ${fmt(d)}` : `carry ≈ ${fmt(game.predCur ? game.predCur.carry : 0)} · pin ${fmt(d)}`;
-    else $('gInfo').innerHTML = c.putter ? `${fmt(d)} to the hole · ${slopeInfo()}` : `full carry ${fmt(full.carry)} · pin ${fmt(d)}`;
-    $('gHint').textContent = charging ? (p < 0.02 ? 'pull the mouse back…' : 'release to hit') : 'hold left button & pull the mouse back' + (greenReadAvailable() ? ` · G ${GREENREAD.on ? 'hide' : 'show'} slope` : '');
+
+    $('gPct').textContent = Math.round(p * 100) + '%';
+    { const [lx, ly] = arcPoint(p), a = Math.PI * (1 - p), deg = Math.atan2(Math.cos(a), Math.sin(a)) * 180 / Math.PI;
+      $('gLever').setAttribute('transform', `translate(${lx.toFixed(1)} ${ly.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+      $('gLever').classList.toggle('used', !!game.leverUsed); $('gSwing').classList.toggle('off', game.mode !== 'aim' || p < 0.02); }
+  }
+
+  /* ---------- strength lever (drag along the half circle) and the SWING button ---------- */
+  (function initGauge() {
+    const svg = $('gauge'); if (!svg) return;
+    let drag = null;
+    const setFrom = e => {
+      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+      let a = Math.atan2(96 - q.y, q.x - 100); if (a < 0) a = q.x < 100 ? Math.PI : 0;     // below the arc: snap to the ends
+      game.power = clamp(1 - a / Math.PI, 0, 1); game.leverUsed = true;
+    };
+    const down = e => {
+      if (game.mode !== 'aim') return; e.preventDefault(); e.stopPropagation();
+      drag = e.pointerId; try { svg.setPointerCapture(e.pointerId); } catch (er) { }
+      $('gLever').classList.add('drag'); if (e.currentTarget.id === 'gBand') setFrom(e);
+    };
+    $('gLever').addEventListener('pointerdown', down); $('gBand').addEventListener('pointerdown', down);
+    svg.addEventListener('pointermove', e => { if (drag === e.pointerId && game.mode === 'aim') setFrom(e); });
+    const up = e => { if (drag === e.pointerId) { drag = null; $('gLever').classList.remove('drag'); } };
+    svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+    $('gSwing').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+    $('gSwing').addEventListener('click', e => { e.stopPropagation(); sfx.init(); startSwing(); });
+  })();
+
+  /* ---------- big action help: key icons + what they do ---------- */
+  const ARROWS = '<span class="arrows"><kbd class="k up">↑</kbd><kbd class="k l">←</kbd><kbd class="k d">↓</kbd><kbd class="k r">→</kbd></span>';
+  const MOUSE = (cls = '') => `<svg class="mouse-ico ${cls}" viewBox="0 0 34 46"><rect x="2" y="2" width="30" height="42" rx="15" fill="#fff" stroke="#1b1b1b" stroke-width="2"/>
+    <path class="lb" d="M17 2 A15 15 0 0 0 2 17 L2 20 L17 20 Z" fill="#ffd24a" stroke="#1b1b1b" stroke-width="1.5"/><line x1="17" y1="2" x2="17" y2="20" stroke="#1b1b1b" stroke-width="1.5"/></svg>`;
+  function keyIcon(k) {
+    if (k === 'ARROWS') return ARROWS;
+    if (k === 'DRAG') return `<span class="drag-wrap">◀${MOUSE()}▶</span>`;
+    if (k === 'CLICK') return MOUSE('click');
+    if (!k) return '';
+    return k.split('+').map(x => `<kbd class="k ${x.length > 2 ? 'wide' : ''}">${x}</kbd>`).join(' ');
+  }
+  let lastAct = '';
+  function actions(items, raised = false, compact = false) {
+    const bar = $('actionBar'); if (!bar) return;
+    const sig = raised + '' + compact + JSON.stringify(items || []);
+    if (sig === lastAct) return; lastAct = sig;
+    if (!items || !items.length) { bar.className = ''; bar.innerHTML = ''; return; }
+    bar.className = 'on' + (raised ? ' raised' : '') + (compact ? ' compact' : '');
+    bar.innerHTML = items.map(([k, t]) => `<div class="act ${k ? '' : 'info'}">${keyIcon(k)}<span>${t}</span></div>`).join('');
   }
 
   /* ---------- HUD ---------- */
@@ -335,7 +388,7 @@ const ui = (() => {
       el.onmouseleave = () => { tipFor = -1; $('playerTip').classList.add('hidden'); };
     });
   }
-  return { initMenu, toggleSettings, confirmRestart, loading, ready, startRound, penalty, update, gauge, toggleBag, closeBag, hideCard, holeOut, holeBanner, scorecard, toggleHelp, togglePause, key, soundIcon };
+  return { toggleMap, toggleScenic, actions, recommendedPower, initMenu, toggleSettings, confirmRestart, loading, ready, startRound, penalty, update, gauge, toggleBag, closeBag, hideCard, holeOut, holeBanner, scorecard, toggleHelp, togglePause, key, soundIcon };
 })();
 function uiKey(e) { return ui.key(e); }
 function compassName(a) { // a = heading the wind blows towards (rad, clockwise from north) -> "from NW"
