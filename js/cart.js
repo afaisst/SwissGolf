@@ -515,40 +515,109 @@ function bridgeSide(x, z) {
 function cartCrash(c, v) {
   const hit = (Math.abs(v) - 1.0) * 0.1;
   c.damage = Math.min(1.2, c.damage + hit);
-  if (!c.bodyZ) {                                              // where the painted body actually ends, front and back
-    const pm = c.group.children.find(o => o.isMesh && o.material === c.paintMat);
-    if (pm) { pm.geometry.computeBoundingBox(); const bb = pm.geometry.boundingBox; c.bodyZ = [bb.min.z, bb.max.z]; } else c.bodyZ = [-c.HALF_LEN, c.HALF_LEN];
+  if (!c.bodyZ) {                                              // where the body ends, front (nose) and back (the rear board / bumper)
+    let lo = 1e9, hi = -1e9;
+    for (const o of c.group.children) if (o.isMesh && o !== c.windscreen && o.geometry.attributes.position.count > 50) {
+      o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox; if (bb.min.y > 0.9) continue;
+      lo = Math.min(lo, bb.min.z); hi = Math.max(hi, bb.max.z);
+    }
+    c.bodyZ = lo < hi ? [lo, hi] : [-c.HALF_LEN, c.HALF_LEN];
   }
-  const front = v > 0, P = new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.32 + Math.random() * 0.35, front ? c.bodyZ[0] + 0.04 : c.bodyZ[1] - 0.04);
-  dentCart(c, P, new THREE.Vector3(0, 0, front ? 1 : -1), 0.07 + hit * 0.85);
+  const front = v > 0, x = (Math.random() - 0.5) * 0.9;
+  const P = new THREE.Vector3(x, front ? 0.3 + Math.random() * 0.35 : 0.22 + Math.random() * 0.3, front ? c.bodyZ[0] + 0.02 : c.bodyZ[1] - 0.02);
+  const depth = Math.min(0.32, 0.13 + hit * 0.9);
+  dentCart(c, P, new THREE.Vector3(-x * 0.25, -0.1, front ? 1 : -1).normalize(), depth);
+  // a hard knock also bends the corner next to it a little
+  if (hit > 0.2) dentCart(c, P.clone().add(new THREE.Vector3(Math.sign(x || 1) * 0.35, 0.12, front ? 0.12 : -0.12)), new THREE.Vector3(-Math.sign(x || 1) * 0.5, 0, front ? 1 : -1).normalize(), depth * 0.6);
   if (c.damage >= 1 && !c.broken) {
     c.broken = true; c.speed = 0;
     showMsg('The cart broke down!<small>smoke pours out – E to get out, from here you walk</small>', 3);
   } else if (!c.broken && c.damage > 0.5 && performance.now() - (c.lastWarn || 0) > 4000) { c.lastWarn = performance.now(); showMsg('Crash!<small>the cart is badly dented – one more like that and it breaks down</small>', 2.2); }
 }
+// Refine the mesh around the impact so even big flat panels can crumple: every edge longer than `thr` whose middle is
+// near P is split. The decision depends only on the edge, so both triangles sharing it agree – no cracks.
+function refineAround(geo, P, R, thr = 0.06, maxIter = 5) {
+  const pa = geo.attributes.position, na = geo.attributes.normal, ca = geo.attributes.color;
+  let V = [];                                         // flat list of vertices, 3 per triangle: [px,py,pz,nx,ny,nz,r,g,b]
+  for (let i = 0; i < pa.count; i++) V.push([pa.getX(i), pa.getY(i), pa.getZ(i), na.getX(i), na.getY(i), na.getZ(i), ca.getX(i), ca.getY(i), ca.getZ(i)]);
+  const mid = (a, b) => { const m = a.map((v, k) => (v + b[k]) / 2); const l = Math.hypot(m[3], m[4], m[5]) || 1; m[3] /= l; m[4] /= l; m[5] /= l; return m; };
+  const R2 = (R + 0.15) ** 2, t2 = thr * thr;
+  const split = (a, b) => {
+    const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2]; if (dx * dx + dy * dy + dz * dz <= t2) return false;
+    const mx = (a[0] + b[0]) / 2 - P.x, my = (a[1] + b[1]) / 2 - P.y, mz = (a[2] + b[2]) / 2 - P.z;
+    return mx * mx + my * my + mz * mz < R2;
+  };
+  for (let it = 0; it < maxIter; it++) {
+    const out = []; let any = false;
+    for (let t = 0; t < V.length; t += 3) {
+      let a = V[t], b = V[t + 1], c = V[t + 2];
+      let sAB = split(a, b), sBC = split(b, c), sCA = split(c, a);
+      const n = sAB + sBC + sCA;
+      if (!n) { out.push(a, b, c); continue; }
+      any = true;
+      if (n === 3) { const ab = mid(a, b), bc = mid(b, c), cr = mid(c, a); out.push(a, ab, cr, ab, b, bc, cr, bc, c, ab, bc, cr); continue; }
+      // rotate so that the pattern is fixed: for one split it is AB, for two splits the unsplit edge is CA
+      for (let r = 0; r < 3; r++) {
+        if ((n === 1 && sAB) || (n === 2 && !sCA)) break;
+        [a, b, c] = [b, c, a]; [sAB, sBC, sCA] = [sBC, sCA, sAB];
+      }
+      if (n === 1) { const m = mid(a, b); out.push(a, m, c, m, b, c); }
+      else { const m1 = mid(a, b), m2 = mid(b, c); out.push(m1, b, m2, a, m1, m2, a, m2, c); }
+    }
+    V = out; if (!any) break;
+  }
+  const P3 = new Float32Array(V.length * 3), N3 = new Float32Array(V.length * 3), C3 = new Float32Array(V.length * 3);
+  V.forEach((v, i) => { P3.set(v.slice(0, 3), i * 3); N3.set(v.slice(3, 6), i * 3); C3.set(v.slice(6, 9), i * 3); });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P3, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N3, 3)); g.setAttribute('color', new THREE.BufferAttribute(C3, 3));
+  g.computeBoundingSphere(); return g;
+}
 function dentCart(c, P, dir, depth) {
-  const R = 0.5;
+  const R = 0.58;
   c.group.traverse(o => {
     if (!o.isMesh || !o.geometry.attributes.position || o === c.windscreen) return;
-    if (c.wheels.some(w => w === o.parent || w === o.parent?.parent)) return;           // not the tyres
-    if (o.parent !== c.group) return;                                                 // body panels only
-    if (!o.userData.dentGeo) { o.userData.origGeo = o.geometry; o.geometry = o.geometry.clone(); o.userData.dentGeo = true; }
+    if (o.parent !== c.group) return;                                                 // body panels only (not wheels, steering)
     const inv = new THREE.Matrix4().copy(o.matrix).invert(), lp = P.clone().applyMatrix4(inv);
-    const ld = dir.clone().transformDirection(inv), pos = o.geometry.attributes.position;
-    let moved = false;
-    for (let i = 0; i < pos.count; i++) {
-      const dx = pos.getX(i) - lp.x, dy = pos.getY(i) - lp.y, dz = pos.getZ(i) - lp.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (d >= R) continue;
-      const f = (1 - d / R) ** 2 * depth * (0.8 + 0.4 * Math.sin(i * 12.9898));
-      pos.setXYZ(i, pos.getX(i) + ld.x * f, pos.getY(i) + ld.y * f - f * 0.15, pos.getZ(i) + ld.z * f); moved = true;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    if (o.geometry.boundingBox.distanceToPoint(lp) > R) return;                       // too far away to be touched
+    if (!o.userData.dentGeo) {
+      o.userData.origGeo = o.geometry; o.userData.dentGeo = true;
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      if (!g.attributes.normal) g.computeVertexNormals();
+      g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      o.geometry = g;
+      // scuffs: vertex colours darken the dented paint (own material, so the other carts stay clean)
+      o.userData.origMat = o.material; o.material = o.material.clone(); o.material.vertexColors = true;
     }
-    if (moved) { pos.needsUpdate = true; o.geometry.computeVertexNormals(); }
+    const old = o.geometry; o.geometry = refineAround(old, lp, R); old.dispose();
+    const ld = dir.clone().transformDirection(inv), pos = o.geometry.attributes.position, col = o.geometry.attributes.color, nor = o.geometry.attributes.normal;
+    const hitTri = new Uint8Array(pos.count / 3);
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i), dx = px - lp.x, dy = py - lp.y, dz = pz - lp.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d >= R) continue;
+      // crumpled, not smooth: the push varies from point to point (by position, so shared corners stay together)
+      const n = Math.sin(px * 13.1 + py * 7.3) * Math.cos(py * 11.7 - pz * 8.9) * Math.sin(pz * 9.7 + px * 5.3);
+      const f = (1 - d / R) ** 1.5 * depth * (0.75 + 0.5 * Math.abs(n));
+      const w = 0.18 * f * n;                                                       // a few broad creases
+      pos.setXYZ(i, px + ld.x * f + w, py + ld.y * f - f * 0.2 + w * 0.5, pz + ld.z * f);
+      const k = Math.max(0.38, col.getX(i) - Math.min(0.6, f / depth * 0.7) * (0.6 + 0.4 * Math.abs(n)));   // scraped, dirty paint
+      col.setXYZ(i, k, k * 0.97, k * 0.94);
+      hitTri[(i / 3) | 0] = 1;
+    }
+    // facets in the dent: flat normals there, so the crumples catch the light
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    for (let t = 0; t < hitTri.length; t++) if (hitTri[t]) {
+      A.fromBufferAttribute(pos, t * 3); B.fromBufferAttribute(pos, t * 3 + 1); C.fromBufferAttribute(pos, t * 3 + 2);
+      const nn = B.sub(A).cross(C.sub(A)).normalize();
+      for (let k = 0; k < 3; k++) nor.setXYZ(t * 3 + k, nn.x, nn.y, nn.z);
+    }
+    o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere();
   });
 }
 // a fresh cart from the club: used when the next hole is started from its tee
 function repairCart(c) {
   if (!c.damage && !c.broken) return;
-  c.group.traverse(o => { if (o.isMesh && o.userData.dentGeo) { o.geometry.dispose(); o.geometry = o.userData.origGeo; o.userData.dentGeo = false; } });
+  c.group.traverse(o => { if (o.isMesh && o.userData.dentGeo) { o.geometry.dispose(); o.geometry = o.userData.origGeo; o.material.dispose(); o.material = o.userData.origMat; o.userData.dentGeo = false; } });
   c.damage = 0; c.broken = c.flooded = c.wet = false; clearSmoke(c);
 }
 
