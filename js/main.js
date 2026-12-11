@@ -579,6 +579,11 @@ function treeCollide(st, enable) {
     } else if (st.treeId === t.id) st.treeId = -1;
   }
 }
+// how deep the water is where the golfer stands (0 on dry land and on bridges)
+function playerWaterDepth(x, z) {
+  if (Sw(x, z) !== S_WATER || onBridge(x, -z)) return 0;
+  return Math.max(0, waterLevel(x, -z) - Hw(x, z));
+}
 function walkBlockedByTree(x, z) { for (const t of treesNear(x, z)) if (Math.hypot(x - t.x, z - t.z) < 0.55) return true; return false; }
 
 /* ---------- stakes (OB white, penalty area yellow) ---------- */
@@ -1045,7 +1050,7 @@ function placeBallMesh() {
 }
 
 function enterAim() {
-  game.mode = 'aim'; pose.mode = 'swing'; pose.theta = 0; pose.cock = 0; pose.look = null; pose.lookK = 0;
+  game.mode = 'aim'; pose.mode = 'swing'; pose.swim = false; pose.theta = 0; pose.cock = 0; pose.look = null; pose.lookK = 0;
   game.aimYaw = yawTo(game.ball.x, game.ball.z, pin.x, pin.z);
   const lie = game.ballOnTee ? S_TEE : lieAt(game.ball.x, game.ball.z);
   game.club = game.recClub = autoClub(lie);
@@ -1351,7 +1356,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') ui.toggleMap();
   if (e.code === 'KeyN') sfx.setMuted(!sfx.muted);
   if (e.code === 'Space') {
-    if (game.mode === 'walk' && nearBall()) { if (game.carry) showMsg('Put the balls down first<small>press E</small>', 1.6); else enterAim(); }
+    if (game.mode === 'walk' && nearBall() && !game.swimming) { if (game.carry) showMsg('Put the balls down first<small>press E</small>', 1.6); else enterAim(); }
     else if (game.mode === 'walk' && typeof nearRangeBall === 'function' && nearRangeBall() >= 0) startRangePractice(nearRangeBall());
     else if (game.mode === 'walk' && typeof nearPuttBall === 'function' && nearPuttBall()) startPuttPractice();
     else if (game.mode === 'walk' && nearOtherBall()) { const o = nearOtherBall(); showMsg(`This is not your ball<small>it belongs to <span style="color:${o.col.css}">${o.name}</span></small>`, 1.8); }
@@ -1425,7 +1430,12 @@ function setCam(pos, look, k) {
 
 function updateWalk(dt) {
   // running (hold Space) costs stamina; when exhausted you have to recover before running again
-  const wantsRun = runKeyHeld() && keys.ArrowUp;
+  // water: wading slows you down, deeper than ~1 m you swim (no running in water)
+  const pDepth = playerWaterDepth(game.player.x, game.player.z);
+  const swim = pDepth > 1.0, wade = pDepth > 0.25;
+  if (pDepth > 0.05 && !game.inWater) sfx.splash();
+  game.inWater = pDepth > 0.05; game.swimming = swim;
+  const wantsRun = runKeyHeld() && keys.ArrowUp && !wade;
   const run = wantsRun && !game.exhausted && game.stamina > 0;
   if (run) { game.stamina -= dt / 7; if (game.stamina <= 0) { game.stamina = 0; game.exhausted = true; showMsg('Out of breath!<small>Walk a bit to recover</small>', 1.6); } }
   else game.stamina = Math.min(1, game.stamina + dt / (keys.ArrowUp || keys.ArrowDown ? 12 : 5));
@@ -1433,7 +1443,7 @@ function updateWalk(dt) {
   const turn = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0);
   const mv = (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0);
   game.yaw += turn * dt * (run ? 2.0 : 1.7);
-  const speed = mv * (run ? 5.2 : game.exhausted ? 1.15 : 1.45);
+  const speed = mv * (swim ? 0.9 : (run ? 5.2 : game.exhausted ? 1.15 : 1.45) * (1 - 0.55 * clamp(pDepth / 1.0, 0, 1)));
   game.running = run && Math.abs(mv) > 0;
   if (Math.abs(speed) > 0.01) {
     const fx = -Math.sin(game.yaw), fz = -Math.cos(game.yaw);
@@ -1442,7 +1452,6 @@ function updateWalk(dt) {
     const ok = (sw) => (sw.water ? onBridge(sw.x, -sw.z) : true);
     const tryMove = (x, z) => {
       if (x < X0 + 3 || x > X1 - 3 || -z < S0 + 3 || -z > S1 - 3) return false;
-      if (Sw(x, z) === S_WATER && !onBridge(x, -z)) return false;
       if (walkBlockedByTree(x, z) || buildingAt(x, -z)) return false;
       if (typeof solidAt === 'function' && solidAt(x, z, 0.3)) return false;            // walls, hedges, tables, nets
       if (bodyBlocked(x, z, game.player.x, game.player.z)) return false;   // other players and the carts
@@ -1451,12 +1460,14 @@ function updateWalk(dt) {
     if (tryMove(nx, nz)) { game.player.x = nx; game.player.z = nz; }
     else if (tryMove(nx, game.player.z)) game.player.x = nx;
     else if (tryMove(game.player.x, nz)) game.player.z = nz;
-    pose.phase += dt * Math.abs(speed) * (run ? 3.1 : 5.2);   // ~0.6 m steps walking, ~1 m running
+    pose.phase += swim ? dt * 2.6 : dt * Math.abs(speed) * (run ? 3.1 : 5.2);   // ~0.6 m steps walking, ~1 m running
     sandFootsteps(run);
-  } else pose.phase *= 0.9;
-  pose.speed = Math.abs(speed);
+  } else if (swim) pose.phase += dt * 1.6;   // treading water
+  else pose.phase *= 0.9;
+  pose.speed = Math.abs(speed); pose.swim = swim;
   let gy = Hw(game.player.x, game.player.z);
   const br = onBridge(game.player.x, -game.player.z); if (br) gy = Math.max(gy, br.h);
+  if (swim) gy = waterLevel(game.player.x, -game.player.z) - 1.3;          // head and shoulders above the water
   golfer.root.position.set(game.player.x, gy, game.player.z);
   golfer.root.rotation.set(0, game.yaw + Math.PI, 0);
   // camera behind the player
@@ -1656,13 +1667,14 @@ function placeShadow(focus) {
 function updateActions() {
   let items = null, raised = false;
   const m = game.mode;
-  if (m === 'walk') {
+  if (m === 'walk' && game.swimming) items = [['ARROWS', 'Swim back to the shore']];
+  else if (m === 'walk') {
     items = typeof practiceActions === 'function' ? practiceActions() : null;
     if (!items) {
       const ob = nearOtherBall(), oc = nearOtherCart();
       if (nearBall()) items = [['SPACE', 'Address the ball']].concat(greenReadAvailable() ? [['G', GREENREAD.on ? 'Hide the slope' : 'Read the green']] : []);
       else if (ob) items = [['', `Not your ball – it belongs to ${ob.name}`]];
-      else if (nearCart()) items = [['E', 'Get in the golf cart']];
+      else if (nearCart()) items = CART.broken ? [['', CART.flooded ? 'The cart drowned – you have to walk' : 'The cart is broken down – you have to walk']] : [['E', 'Get in the golf cart']];
       else if (oc) items = [['', `That's cart ${oc.num} – your clubs are on cart ${CART.num}`]];
     }
     // standing still with nothing to do here: show how to walk and run (gone as soon as the golfer moves)
@@ -1670,7 +1682,8 @@ function updateActions() {
     const now = performance.now(); if (moving || !game.idleSince) game.idleSince = now;
     if (!items && !moving && now - game.idleSince > 400) items = [['ARROWS', 'Walk'], ['SHIFT', 'Hold to run']];
   } else if (m === 'cart') {
-    items = [['ARROWS', 'Drive and steer']].concat(Math.abs(CART.speed) < 0.3 ? [['E', 'Get out']] : [['SPACE', 'Brake']], [['V', 'Change view'], ['DRAG', 'Look around']]);
+    if (CART.broken) items = [['E', 'Get out – the cart is broken']];
+    else items = [['ARROWS', 'Drive and steer']].concat(Math.abs(CART.speed) < 0.3 ? [['E', 'Get out']] : [['SPACE', 'Brake']], [['V', 'Change view'], ['DRAG', 'Look around']]);
   } else if (m === 'aim') {
     raised = true;
     items = [['DRAG', 'Drag to aim'], ['SPACE', 'Step away']].concat(greenReadAvailable() ? [['G', GREENREAD.on ? 'Hide the slope' : 'Read the green']] : []);
@@ -1684,7 +1697,7 @@ function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
   tAll += dt;
-  updateSky(dt); updateVegetation(dt); updateTreeLOD(dt); if (typeof updatePracticeVisuals === 'function' && game.mode !== 'intro') updatePracticeVisuals(); if (typeof updateWildlife === 'function') updateWildlife(dt); if (CLUB) { CLUBHOUSE.updateFlag(CLUB.group, wind.x, wind.z, tAll); updateGuests(dt); } animateFlags(dt); updateEffects(dt); if (game.mode !== 'intro') updateGreenRead(dt);
+  updateSky(dt); updateVegetation(dt); updateTreeLOD(dt); if (typeof updatePracticeVisuals === 'function' && game.mode !== 'intro') updatePracticeVisuals(); if (typeof updateWildlife === 'function') updateWildlife(dt); if (typeof updateCartFx === 'function') updateCartFx(dt); if (CLUB) { CLUBHOUSE.updateFlag(CLUB.group, wind.x, wind.z, tAll); updateGuests(dt); } animateFlags(dt); updateEffects(dt); if (game.mode !== 'intro') updateGreenRead(dt);
   if (game.mode === 'intro' && !document.getElementById('menu').classList.contains('hidden')) return;   // front page covers the screen
   if (game.mode === 'intro') { // slow fly-over around the course
     const a = tAll * 0.035;

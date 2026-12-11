@@ -11,6 +11,7 @@ function newCart(idx = 0, bags = 1, num = idx + 1) {
     PARK: { x: -2.5, s: -4, yaw: 0 },
     SEAT: new THREE.Vector3(-0.27, 1.58, 0.32), // driver eye position (cart-local; forward = -Z)
     head: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, aLon: 0, aLat: 0, t: 0 },
+    damage: 0, broken: false, flooded: false, smokeT: 0, trackAcc: 0,   // crashes dent the cart; too many (or deep water) and it breaks down
   };
 }
 let CARTS = [newCart(0, 1)], CART = CARTS[0], CART_MODEL = null;
@@ -43,7 +44,8 @@ async function loadCartModel() {
 function buildCart() { setupCarts([1]); }
 // bags[i] = number of golf bags on cart i (1 or 2 – two players share a cart)
 function setupCarts(bags, nums) {
-  for (const c of CARTS) if (c.group) { scene.remove(c.group); c.group.traverse(o => { if (o.isMesh && o.userData.own) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); }
+  for (const c of CARTS) if (c.group) { scene.remove(c.group); c.group.traverse(o => { if (o.isMesh && o.userData.own) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } if (o.isMesh && o.userData.dentGeo) o.geometry.dispose(); }); clearSmoke(c); }
+  clearTracks();
   CARTS = bags.map((b, i) => newCart(i, b, nums ? nums[i] : i + 1));
   for (const c of CARTS) { CART = c; if (CART_MODEL) buildCartModel(); else buildCartSimple(); addCartNumbers(c); scene.add(c.group); }
   CART = CARTS[0];
@@ -305,7 +307,7 @@ function placeCart(dt) {
   const k = dt > 0 ? 1 - Math.exp(-dt * lerp(2.5, 10, R)) : 1, ky = dt > 0 ? 1 - Math.exp(-dt * lerp(5, 30, R)) : 1;
   CART.pitch = lerp(CART.pitch, Math.atan2(hF - hB, CART.WHEELBASE), k);
   CART.roll = lerp(CART.roll, Math.atan2(hR - hL, CART.TRACK), k);
-  const yT = (hF + hB + hR + hL) / 4;
+  const yT = (hF + hB + hR + hL) / 4 - (cartWaterDepth(CART.x, CART.z) > 0.3 ? 0.12 : 0);   // in the water it sinks into the mud
   CART.y = clamp(lerp(CART.y || yT, yT, ky), yT - 0.03, yT + 0.03); // filter small bumps, but never sink into a slope
   CART.group.position.set(CART.x, CART.y, CART.z);
   CART.group.rotation.set(CART.pitch, CART.yaw, CART.roll, 'YXZ');
@@ -318,27 +320,32 @@ function cartBlocked(x, z, self = CART, park = false) {
   }
   if (x < X0 + 3 || x > X1 - 3 || -z < S0 + 3 || -z > S1 - 3) return 'edge';
   const s = -z;
-  if (Sw(x, z) === S_WATER && !onBridge(x, s)) return 'water';
+  if (park && Sw(x, z) === S_WATER && !onBridge(x, s)) return 'water';     // driving into the water is allowed (and ends wet)
   for (const t of treesNear(x, z)) if (Math.hypot(x - t.x, z - t.z) < 0.9) return 'tree';
   if (buildingAt(x, s)) return 'building';
   if (typeof solidAt === 'function' && solidAt(x, z, 0.7)) return 'building';
-  const gd = greenDist(x, s);
-  if (gd < 1.5) return 'green';
-  if (bunkerDist(x, s) < 0.3) return 'bunker';
-  if (teeDist(x, s) < 0) return 'tee';
+  if (park && greenDist(x, s) < 1.5) return 'green';
+  if (park && bunkerDist(x, s) < 0.3) return 'bunker';           // driving through a bunker is allowed (deep ruts, slow going)
+  if (park && teeDist(x, s) < 0) return 'tee';
   return null;
 }
-const CART_RULE_MSG = { green: 'Carts are not allowed on the green', bunker: 'Keep the cart out of the bunker', tee: 'Please keep carts off the tee box', water: 'That would end in a splash…' };
+const CART_RULE_MSG = { bunker: 'Keep the cart out of the bunker', bridge: 'Crash! Mind the bridge', tree: 'Crash!', building: 'Crash!', cart: 'Careful – another cart' };
+const CART_CRASH = new Set(['tree', 'building', 'bridge', 'cart', 'edge']);
 
 function updateCart(dt) {
-  const up = keys.ArrowUp, down = keys.ArrowDown, hand = keys.Space;
+  const dead = CART.broken;                                   // a broken-down cart does not drive any more
+  const up = keys.ArrowUp && !dead, down = keys.ArrowDown && !dead, hand = keys.Space;
   let v = CART.speed;
+  const depth = cartWaterDepth(CART.x, CART.z);
   if (up) v += (v < 0 ? 10 : 2.4 * (1 - Math.max(0, v) / CART.MAX_FWD * 0.6)) * dt;
   else if (down) v -= (v > 0.1 ? 10 : 1.6) * dt;   // braking: twice as strong as before
   else v -= Math.sign(v) * Math.min(Math.abs(v), 2.0 * dt);   // coasting slows the cart down quickly
   if (hand) v -= Math.sign(v) * Math.min(Math.abs(v), 14 * dt);
   v -= GRAV * Math.sin(CART.pitch) * 0.35 * dt; // hills slow you down / speed you up
   v = clamp(v, -CART.MAX_REV, CART.MAX_FWD);
+  if (depth > 0.02) v = clamp(v * (1 - Math.min(0.9, dt * 3 * depth)), -1.4, 1.6);   // water drags the cart down to a crawl
+  if (Sw(CART.x, CART.z) === S_BUNKER) v = clamp(v * (1 - Math.min(0.5, dt * 1.2)), -1.2, 2.2);   // soft sand: wheels dig in
+  if (dead) v -= Math.sign(v) * Math.min(Math.abs(v), 6 * dt);
   // steering (less lock at speed)
   const target = ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * lerp(0.55, 0.28, clamp(Math.abs(v) / CART.MAX_FWD, 0, 1));
   CART.steer += clamp(target - CART.steer, -2.2 * dt, 2.2 * dt);
@@ -348,14 +355,25 @@ function updateCart(dt) {
   const bump = Math.sign(v) * CART.HALF_LEN; // check the bumper
   const hitP = Math.abs(v) > 0.01 ? cartHitsGolfer(CART, nx, nz, yaw) : null;
   const rx = -fz * 0.6, rz = fx * 0.6;          // bumper corners
-  const why = Math.abs(v) > 0.01 ? (cartBlocked(nx + fx * bump, nz + fz * bump) || cartBlocked(nx, nz) || (hitP ? 'golfer' : null)
+  const why = Math.abs(v) > 0.01 ? (cartBlocked(nx + fx * bump, nz + fz * bump) || cartBlocked(nx, nz) || bridgeSide(nx + fx * bump, nz + fz * bump) || (hitP ? 'golfer' : null)
     || CARTS.some(o => o !== CART && o.group && [1, -1].some(sd => cartDist(o, nx + fx * bump + rx * sd, nz + fz * bump + rz * sd) < 0.1)) && 'cart') : null;
   if (why) {
     if (Math.abs(v) > 1.5) sfx.thock();
-    const msg = why === 'golfer' ? `Watch out – ${hitP.name} is in the way` : why === 'cart' ? 'Careful – another cart' : CART_RULE_MSG[why];
-    if (msg && performance.now() - (CART.lastMsg || 0) > 2500) { showMsg(msg, 1.8); CART.lastMsg = performance.now(); }
+    const crash = CART_CRASH.has(why) && Math.abs(v) > 1.2;
+    if (crash) cartCrash(CART, v);
+    const msg = why === 'golfer' ? `Watch out – ${hitP.name} is in the way` : crash || why === 'bunker' ? (CART.broken ? null : CART_RULE_MSG[why]) : null;
+    if (msg && performance.now() - (CART.lastMsg || 0) > 2500) { showMsg(msg, 1.4); CART.lastMsg = performance.now(); }
     v = 0;
   } else { CART.x = nx; CART.z = nz; CART.yaw = yaw; }
+  // into the water: the cart sinks onto the bed; deeper than ~55 cm the motor floods and the cart is finished
+  if (depth > 0.05 && !CART.wet) { CART.wet = true; sfx.splash(); }
+  if (depth <= 0.05) CART.wet = false;
+  if (depth > 0.55 && !CART.flooded) {
+    CART.flooded = CART.broken = true; v = 0;
+    showMsg(`Splash! The cart is flooded<small>${depth > 1.0 ? 'E to get out – you will have to swim back to the shore' : 'E to get out and wade back to dry land'}</small>`, 3.2);
+  }
+  // tracks on the tees and greens (they stay for the rest of the round)
+  if (Math.abs(v) > 0.05) cartTracks(CART, Math.abs(v) * dt);
   const yawRate = dt > 0 ? (CART.yaw - (CART.prevYaw ?? CART.yaw)) / dt : 0; CART.prevYaw = CART.yaw;
   if (dt > 0) cartHeadMotion(dt, (v - CART.speed) / dt, v * yawRate);
   CART.speed = v;
@@ -421,6 +439,8 @@ function nearCart() { return Math.hypot(game.player.x - CART.x, game.player.z - 
 function nearOtherCart() { return CARTS.find(c => c !== CART && Math.hypot(game.player.x - c.x, game.player.z - c.z) < 2.6) || null; }
 
 function enterCart() {
+  if (CART.broken && !CART.occ.includes(CUR)) { showMsg(`The cart is broken down<small>${CART.flooded ? 'it drowned in the water' : 'too many crashes'} – you'll have to walk</small>`, 2.2); return; }
+  pose.swim = false;
   if (!CART.occ.includes(CUR)) { if (CART.occ.length >= 2) { showMsg('The cart is full', 1.4); return; } CART.occ.push(CUR); }
   game.mode = 'cart'; CART.speed = 0; CART.look = 0; CART.lookPitch = 0; CART.prevYaw = CART.yaw;
   Object.assign(CART.head, { x: 0, y: 0, z: 0, vx: 0, vz: 0, aLon: 0, aLat: 0 });
@@ -440,6 +460,9 @@ function exitCart() {
   const spots = [[lx * 1.3, lz * 1.3], [-lx * 1.3, -lz * 1.3], [fx * 2.2, fz * 2.2], [-fx * 2.3, -fz * 2.3]];
   let ok = spots[0];
   for (const s of spots) { const x = CART.x + s[0], z = CART.z + s[1]; if (Sw(x, z) !== S_WATER && !walkBlockedByTree(x, z)) { ok = s; break; } }
+  if (Sw(CART.x + ok[0], CART.z + ok[1]) === S_WATER) {   // all around is water: step out on the side nearest the shore
+    let best = null; for (const s of spots) { const d = playerWaterDepth(CART.x + s[0], CART.z + s[1]); if (!best || d < best.d) best = { s, d }; } ok = best.s;
+  }
   game.player.set(CART.x + ok[0], 0, CART.z + ok[1]);
   game.yaw = CART.yaw;
   game.mode = 'walk'; pose.mode = 'walk';
@@ -474,4 +497,143 @@ function speedo(kmh) {
   const f = Math.min(1, kmh / SPEEDO_MAX), a = Math.PI * (1 - f);
   $('spNeedle').setAttribute('x2', (80 + Math.cos(a) * 54).toFixed(1)); $('spNeedle').setAttribute('y2', (92 - Math.sin(a) * 54).toFixed(1));
   $('spVal').textContent = kmh.toFixed(0);
+}
+
+// ---------- water, crashes, dents, smoke and tyre tracks ----------
+function cartWaterDepth(x, z) {
+  if (Sw(x, z) !== S_WATER || onBridge(x, -z)) return 0;
+  return Math.max(0, waterLevel(x, -z) - Hw(x, z));
+}
+// hitting the side of a bridge (from the water or the bank below the deck) or driving off its edge
+function bridgeSide(x, z) {
+  const here = onBridge(CART.x, -CART.z), there = onBridge(x, -z);
+  if (!here && there && there.h - CART.y > 0.35) return 'bridge';
+  if (here && !there && here.h - Hw(x, z) > 0.45) return 'bridge';
+  return null;
+}
+// a crash dents the body where it hit; enough damage and the cart breaks down (and smokes)
+function cartCrash(c, v) {
+  const hit = (Math.abs(v) - 1.0) * 0.1;
+  c.damage = Math.min(1.2, c.damage + hit);
+  if (!c.bodyZ) {                                              // where the painted body actually ends, front and back
+    const pm = c.group.children.find(o => o.isMesh && o.material === c.paintMat);
+    if (pm) { pm.geometry.computeBoundingBox(); const bb = pm.geometry.boundingBox; c.bodyZ = [bb.min.z, bb.max.z]; } else c.bodyZ = [-c.HALF_LEN, c.HALF_LEN];
+  }
+  const front = v > 0, P = new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.32 + Math.random() * 0.35, front ? c.bodyZ[0] + 0.04 : c.bodyZ[1] - 0.04);
+  dentCart(c, P, new THREE.Vector3(0, 0, front ? 1 : -1), 0.07 + hit * 0.85);
+  if (c.damage >= 1 && !c.broken) {
+    c.broken = true; c.speed = 0;
+    showMsg('The cart broke down!<small>smoke pours out – E to get out, from here you walk</small>', 3);
+  } else if (!c.broken && c.damage > 0.5 && performance.now() - (c.lastWarn || 0) > 4000) { c.lastWarn = performance.now(); showMsg('Crash!<small>the cart is badly dented – one more like that and it breaks down</small>', 2.2); }
+}
+function dentCart(c, P, dir, depth) {
+  const R = 0.5;
+  c.group.traverse(o => {
+    if (!o.isMesh || !o.geometry.attributes.position || o === c.windscreen) return;
+    if (c.wheels.some(w => w === o.parent || w === o.parent?.parent)) return;           // not the tyres
+    if (o.parent !== c.group) return;                                                 // body panels only
+    if (!o.userData.dentGeo) { o.userData.origGeo = o.geometry; o.geometry = o.geometry.clone(); o.userData.dentGeo = true; }
+    const inv = new THREE.Matrix4().copy(o.matrix).invert(), lp = P.clone().applyMatrix4(inv);
+    const ld = dir.clone().transformDirection(inv), pos = o.geometry.attributes.position;
+    let moved = false;
+    for (let i = 0; i < pos.count; i++) {
+      const dx = pos.getX(i) - lp.x, dy = pos.getY(i) - lp.y, dz = pos.getZ(i) - lp.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d >= R) continue;
+      const f = (1 - d / R) ** 2 * depth * (0.8 + 0.4 * Math.sin(i * 12.9898));
+      pos.setXYZ(i, pos.getX(i) + ld.x * f, pos.getY(i) + ld.y * f - f * 0.15, pos.getZ(i) + ld.z * f); moved = true;
+    }
+    if (moved) { pos.needsUpdate = true; o.geometry.computeVertexNormals(); }
+  });
+}
+// a fresh cart from the club: used when the next hole is started from its tee
+function repairCart(c) {
+  if (!c.damage && !c.broken) return;
+  c.group.traverse(o => { if (o.isMesh && o.userData.dentGeo) { o.geometry.dispose(); o.geometry = o.userData.origGeo; o.userData.dentGeo = false; } });
+  c.damage = 0; c.broken = c.flooded = c.wet = false; clearSmoke(c);
+}
+
+// smoke: soft grey puffs rising from under the seat of a broken-down cart (not when it drowned)
+let SMOKE_TEX = null;
+function smokeTex() {
+  if (SMOKE_TEX) return SMOKE_TEX;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.5, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); SMOKE_TEX = new THREE.CanvasTexture(cv); return SMOKE_TEX;
+}
+function clearSmoke(c) { for (const p of c.smoke || []) scene.remove(p.s); c.smoke = []; }
+function updateCartFx(dt) {
+  for (const c of CARTS) {
+    if (!c.group) continue;
+    c.smoke = c.smoke || [];
+    if (c.broken && !c.flooded) {
+      c.smokeT -= dt;
+      if (c.smokeT <= 0 && c.smoke.length < 40) {
+        c.smokeT = 0.12 + Math.random() * 0.1;
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex(), color: 0x3a3c3e, transparent: true, opacity: 0.85, depthWrite: false }));
+        const p = new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.75, 0.55 + Math.random() * 0.3).applyMatrix4(c.group.matrixWorld);
+        s.position.copy(p); s.scale.setScalar(0.5); scene.add(s);
+        c.smoke.push({ s, age: 0, life: 2.6 + Math.random() * 1.4, vx: (Math.random() - 0.5) * 0.25, vz: (Math.random() - 0.5) * 0.25 });
+      }
+    }
+    for (let i = c.smoke.length - 1; i >= 0; i--) {
+      const p = c.smoke[i]; p.age += dt;
+      const k = p.age / p.life;
+      p.s.position.x += (p.vx + wind.x * 0.35 * k) * dt; p.s.position.z += (p.vz + wind.z * 0.35 * k) * dt; p.s.position.y += (0.9 - 0.4 * k) * dt;
+      p.s.scale.setScalar(0.5 + k * 3.2); p.s.material.opacity = 0.85 * (1 - k) * Math.min(1, p.age * 4);
+      p.s.material.color.setScalar(0.22 + 0.4 * k);
+      if (k >= 1) { scene.remove(p.s); p.s.material.dispose(); c.smoke.splice(i, 1); }
+    }
+  }
+}
+
+// tyre tracks: flattened, darker grass under the wheels on tees, greens and fringes – kept for the rest of the round
+const TRACK_MAX = 24000;
+let TRACKS = null;
+function trackMesh() {
+  if (TRACKS) return TRACKS;
+  const cv = document.createElement('canvas'); cv.width = 32; cv.height = 64; const x = cv.getContext('2d');
+  x.fillStyle = 'rgba(20,40,12,0.55)'; x.fillRect(4, 0, 24, 64);
+  x.fillStyle = 'rgba(10,25,6,0.45)'; for (let y = 0; y < 64; y += 8) x.fillRect(6, y, 20, 3);          // tread pattern
+  const tex = new THREE.CanvasTexture(cv);
+  const geo = new THREE.PlaneGeometry(0.2, 0.42); geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  TRACKS = new THREE.InstancedMesh(geo, mat, TRACK_MAX); TRACKS.count = 0; TRACKS.frustumCulled = false; TRACKS.renderOrder = 2; TRACKS.n = 0;
+  scene.add(TRACKS); return TRACKS;
+}
+// ruts in the bunker sand: darker, wetter sand pushed up at the edges
+let SAND_TRACKS = null;
+function sandTrackMesh() {
+  if (SAND_TRACKS) return SAND_TRACKS;
+  const cv = document.createElement('canvas'); cv.width = 32; cv.height = 64; const x = cv.getContext('2d');
+  x.fillStyle = 'rgba(120,98,60,0.55)'; x.fillRect(6, 0, 20, 64);                       // the rut
+  x.fillStyle = 'rgba(255,244,214,0.45)'; x.fillRect(1, 0, 5, 64); x.fillRect(26, 0, 5, 64);   // sand pushed up at the sides
+  x.fillStyle = 'rgba(90,70,40,0.4)'; for (let y = 0; y < 64; y += 8) x.fillRect(8, y, 16, 3);
+  const tex = new THREE.CanvasTexture(cv);
+  const geo = new THREE.PlaneGeometry(0.26, 0.42); geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  SAND_TRACKS = new THREE.InstancedMesh(geo, mat, TRACK_MAX); SAND_TRACKS.count = 0; SAND_TRACKS.frustumCulled = false; SAND_TRACKS.renderOrder = 2; SAND_TRACKS.n = 0;
+  scene.add(SAND_TRACKS); return SAND_TRACKS;
+}
+function clearTracks() { for (const T of [TRACKS, SAND_TRACKS]) if (T) { T.count = 0; T.n = 0; } }
+const _tm = new THREE.Matrix4(), _tq = new THREE.Quaternion(), _te = new THREE.Euler(), _tp = new THREE.Vector3(), _ts = new THREE.Vector3(1, 1, 1);
+function cartTracks(c, dist) {
+  c.trackAcc += dist; if (c.trackAcc < 0.3) return; c.trackAcc = 0;
+  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), rx = -fz, rz = fx, hb = c.WHEELBASE / 2, ht = c.TRACK / 2;
+  c.lastTrack = c.lastTrack || [];
+  [[-hb, -ht], [-hb, ht], [hb, -ht], [hb, ht]].forEach(([a, b], w) => {
+    const x = c.x + fx * a + rx * b, z = c.z + fz * a + rz * b, sw = Sw(x, z), last = c.lastTrack[w];
+    c.lastTrack[w] = { x, z };
+    if (sw !== S_GREEN && sw !== S_TEE && sw !== S_FRINGE && sw !== S_BUNKER) return;
+    const T = sw === S_BUNKER ? sandTrackMesh() : trackMesh();
+    // one stretched tread patch from the wheel's previous spot to this one, so the track is continuous
+    const L = last ? Math.hypot(x - last.x, z - last.z) : 0, seg = L > 0.05 && L < 1.6;
+    const mx = seg ? (x + last.x) / 2 : x, mz = seg ? (z + last.z) / 2 : z, yaw = seg ? Math.atan2(-(x - last.x), -(z - last.z)) : c.yaw;
+    _tp.set(mx, Hw(mx, mz) + 0.012, mz); _te.set(c.pitch, yaw, c.roll, 'YXZ'); _tq.setFromEuler(_te);
+    _ts.set(1, 1, seg ? (L + 0.08) / 0.42 : 1);
+    _tm.compose(_tp, _tq, _ts);
+    T.setMatrixAt(T.n % TRACK_MAX, _tm); T.n++; T.count = Math.min(TRACK_MAX, T.n);
+    T.instanceMatrix.needsUpdate = true;
+    if (!c.onBunkerMsg && sw === S_BUNKER) { c.onBunkerMsg = true; showMsg('Through the bunker!<small>deep ruts – somebody will have to rake that</small>', 2.2); }
+    if (!c.onGreenMsg && sw === S_GREEN) { c.onGreenMsg = true; showMsg('On the green!<small>the greenkeeper will not be pleased – the tracks stay</small>', 2.2); }
+  });
 }

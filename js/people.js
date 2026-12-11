@@ -595,7 +595,18 @@ const PEOPLE = (() => {
   /* ---------------- golfer poses ---------------- */
   const tmp = (x, y, z) => V(x, y, z);
   function update(g, ps, club) {
-    const clubVis = ps.mode !== 'sit'; g.shaft.visible = g.grip.visible = g.clubHead.visible = clubVis;
+    const clubVis = ps.mode !== 'sit' && !ps.swim; g.shaft.visible = g.grip.visible = g.clubHead.visible = clubVis;
+    if (ps.mode === 'walk' && ps.swim) {  // swimming (deep water): breaststroke – body leaning into the water, arms circling in front
+      const t = ps.phase, c = Math.cos(t), sn = Math.sin(t);
+      torso(g, tmp(0, PELVIS_Y - 0.05, -0.08), qyx(0, 0.3), qyx(0, 0.35), qx(-0.45));
+      legs(g, [0, 1].map(i => { const k = Math.sin(t + i * 0.4); return { pos: tmp(SIDES[i] * (0.14 + 0.1 * Math.max(0, k)), 0.32 + 0.06 * k, -0.42 - 0.1 * k), pitch: 0.9 }; }),
+        [tmp(0.4, 0, 1), tmp(-0.4, 0, 1)]);
+      for (const k of [0, 1]) {
+        const sd = SIDES[k], out = 0.5 - 0.5 * c;           // hands together in front, then sweeping out and back
+        armIK(g, k, tmp(sd * (0.12 + 0.3 * out), 1.24 + 0.04 * sn, 0.62 - 0.28 * out), tmp(sd * 0.7, -0.6, -0.3));
+      }
+      apply(g); return;
+    }
     if (ps.mode === 'sit') {            // in the cart (or on a chair): thighs forward, hands on the wheel or on the lap
       torso(g, tmp(0, PELVIS_Y, -0.02), qx(-0.12), qx(-0.06), headLook(g, ps, qx(0.04), 1.3));
       const fy = ps.chair ? 0.36 : 0.5, fz = ps.chair ? 0.5 : 0.47;

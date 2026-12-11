@@ -156,7 +156,7 @@ function playersStartHole(how) {
     } else if (!p.inCart) p.yaw = yawTo(p.pos.x, p.pos.z, ts.x, -ts.s);
     p.stamina = 1; p.exhausted = false;
   });
-  if (how === 'tee') { for (const c of CARTS) c.occ = []; resetCarts(); }
+  if (how === 'tee') { for (const c of CARTS) { c.occ = []; repairCart(c); } resetCarts(); }   // from the tee: the club hands out fresh carts
   // honour: best score on the previous hole tees off first
   let first = PLAYERS[0];
   const prev = lastPlayedHole();

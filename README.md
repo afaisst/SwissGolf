@@ -32,7 +32,10 @@ water, paths and buildings come from OpenStreetMap.
 - **Rules of Golf**: penalty areas (Rule 17) with back-on-the-line, lateral and stroke-and-distance relief, out of
   bounds (Rule 18.2 / Model Local Rule E-5), honour on the tee, score card with statistics (fairways, putts,
   penalties, longest drive). After a hole you walk or drive on to the next tee (or jump straight there).
-- **Golf carts**: drive to your ball with a speedometer, first or third person view, look around freely.
+- **Golf carts**: drive to your ball with a speedometer, first or third person view, look around freely. Crash
+  into trees, buildings or a bridge and the cart gets dented – too many crashes and it breaks down in a cloud of
+  smoke. Drive into a pond and it sinks into the water (deep water floods it; you climb out and wade or swim back).
+  Driving over tees and greens leaves tyre tracks for the rest of the round, and bunkers get deep ruts in the sand.
 - **Green reading**: arrows flow down the slope of the green.
 - **Ball cam**: a TV-style inset follows the ball while the main view stays with the golfer.
 - **Weather and light**: sunny, fair, cloudy, overcast, fog and rain, wind from any direction, drifting clouds,

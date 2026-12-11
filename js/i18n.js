@@ -83,6 +83,16 @@ const I18N = (() => {
     'near where it went out, not nearer the hole · +2': 'nahe der Stelle, wo er ins Aus ging, nicht näher zum Loch · +2',
     'stroke and distance · +1': 'Schlag und Distanz · +1', 'stroke and distance · +1 · you may tee it up again': 'Schlag und Distanz · +1 · du darfst wieder aufteen',
     'Red penalty area (Rule 17) – one penalty stroke': 'Rote Penalty Area (Regel 17) – ein Strafschlag', 'Rule 18.2 – stroke and distance': 'Regel 18.2 – Schlag und Distanz',
+    'Swim back to the shore': 'Zurück ans Ufer schwimmen', 'Get out – the cart is broken': 'Aussteigen – der Golfwagen ist kaputt',
+    'Crash!': 'Krach!', 'Crash! Mind the bridge': 'Krach! Pass auf die Brücke auf', 'the cart is badly dented – one more like that and it breaks down': 'der Golfwagen ist stark verbeult – noch so ein Zusammenstoss und er gibt den Geist auf',
+    'The cart broke down!': 'Der Golfwagen ist kaputt!', 'smoke pours out – E to get out, from here you walk': 'es qualmt – E zum Aussteigen, ab hier geht es zu Fuss',
+    'Splash! The cart is flooded': 'Platsch! Der Golfwagen ist abgesoffen', 'E to get out – you will have to swim back to the shore': 'E zum Aussteigen – du musst ans Ufer schwimmen',
+    'E to get out and wade back to dry land': 'E zum Aussteigen und zurück ans Ufer waten', 'The cart is broken down': 'Der Golfwagen ist kaputt',
+    "it drowned in the water – you'll have to walk": 'er ist im Wasser abgesoffen – du musst zu Fuss gehen', "too many crashes – you'll have to walk": 'zu viele Unfälle – du musst zu Fuss gehen',
+    'The cart drowned – you have to walk': 'Der Golfwagen ist abgesoffen – du musst gehen', 'The cart is broken down – you have to walk': 'Der Golfwagen ist kaputt – du musst gehen',
+    'Through the bunker!': 'Durch den Bunker!', 'deep ruts – somebody will have to rake that': 'tiefe Spuren – das muss jemand rechen',
+    'On the green!': 'Auf dem Grün!', 'the greenkeeper will not be pleased – the tracks stay': 'der Greenkeeper wird nicht erfreut sein – die Spuren bleiben',
+    'Keep the cart out of the bunker': 'Den Golfwagen aus dem Bunker halten',
     // controls overlay
     'Walking': 'Gehen', 'Shot': 'Schlag', 'Golf cart': 'Golfwagen', 'Game': 'Spiel',
   };
