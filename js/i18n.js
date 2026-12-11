@@ -91,6 +91,9 @@ const I18N = (() => {
     "it drowned in the water – you'll have to walk": 'er ist im Wasser abgesoffen – du musst zu Fuss gehen', "too many crashes – you'll have to walk": 'zu viele Unfälle – du musst zu Fuss gehen',
     'The cart drowned – you have to walk': 'Der Golfwagen ist abgesoffen – du musst gehen', 'The cart is broken down – you have to walk': 'Der Golfwagen ist kaputt – du musst gehen',
     'Through the bunker!': 'Durch den Bunker!', 'deep ruts – somebody will have to rake that': 'tiefe Spuren – das muss jemand rechen',
+    'Pick up the rake': 'Rechen aufnehmen', 'Rake the sand': 'Sand rechen', 'Put the rake down': 'Rechen hinlegen', 'Raking…': 'Am Rechen…',
+    'Rake in hand': 'Rechen in der Hand', 'R – rake the sand · E – put it down': 'R – Sand rechen · E – hinlegen', 'Rake put down': 'Rechen hingelegt',
+    'Pick up the rake first': 'Zuerst den Rechen aufnehmen', 'Put the rake down first': 'Zuerst den Rechen hinlegen',
     'On the green!': 'Auf dem Grün!', 'the greenkeeper will not be pleased – the tracks stay': 'der Greenkeeper wird nicht erfreut sein – die Spuren bleiben',
     'Keep the cart out of the bunker': 'Den Golfwagen aus dem Bunker halten',
     // controls overlay

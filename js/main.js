@@ -996,7 +996,7 @@ const sfx = (() => {
    ===================================================================== */
 const wind = { x: 0, z: 0, base: { x: 0, z: 0 } };
 const game = {
-  mode: 'intro', tee: 'white', strokes: 0, club: 0, aimYaw: 0, power: 0, chargeT: 0,
+  mode: 'intro', tee: 'white', strokes: 0, club: 0, aimYaw: 0, power: 0, chargeT: 0, rake: -1, rakeT: 0,
   ball: new THREE.Vector3(), ballOnTee: true, prev: null, shot: null, shotStart: null,
   player: new THREE.Vector3(), yaw: 0, stamina: 1, exhausted: false, scores: {}, swingT: 0, resultT: 0, pending: null, mapBig: false,
 };
@@ -1015,6 +1015,7 @@ function showMsg(html, dur = 2.4) {
 
 // Start (or restart) a hole. how: 'tee' = player and cart at the tee, 'walk' = player stays where he is.
 function startHole(tee = game.tee, how = 'tee') {
+  if (typeof resetRakes === 'function') resetRakes();
   if (!PLAYERS.length) game.tee = tee;                 // with players, each one has their own tee (p.tee)
   placePin();
   randomWind();
@@ -1351,19 +1352,26 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (uiKey(e)) return;
   if (game.mode === 'intro') return;
-  if (e.code === 'KeyR' && !game.practice && !['flight', 'down'].includes(game.mode)) { ui.confirmRestart(); return; }
+  if (e.code === 'KeyR' && game.mode === 'walk') {          // R: rake the sand (restarting a hole is in the menu now)
+    if (game.rake >= 0) startRaking(); else if (typeof nearRake === 'function' && nearRake()) showMsg('Pick up the rake first<small>press E</small>', 1.4);
+    return;
+  }
   if (e.code === 'KeyG' && !e.repeat && !['intro', 'penalty', 'holed'].includes(game.mode)) toggleGreenRead();
   if (e.code === 'KeyM') ui.toggleMap();
   if (e.code === 'KeyN') sfx.setMuted(!sfx.muted);
   if (e.code === 'Space') {
-    if (game.mode === 'walk' && nearBall() && !game.swimming) { if (game.carry) showMsg('Put the balls down first<small>press E</small>', 1.6); else enterAim(); }
+    if (game.mode === 'walk' && nearBall() && game.rake >= 0) showMsg('Put the rake down first<small>press E</small>', 1.6);
+    else if (game.mode === 'walk' && nearBall() && !game.swimming) { if (game.carry) showMsg('Put the balls down first<small>press E</small>', 1.6); else enterAim(); }
     else if (game.mode === 'walk' && typeof nearRangeBall === 'function' && nearRangeBall() >= 0) startRangePractice(nearRangeBall());
     else if (game.mode === 'walk' && typeof nearPuttBall === 'function' && nearPuttBall()) startPuttPractice();
     else if (game.mode === 'walk' && nearOtherBall()) { const o = nearOtherBall(); showMsg(`This is not your ball<small>it belongs to <span style="color:${o.col.css}">${o.name}</span></small>`, 1.8); }
     else if (game.mode === 'aim') { exitAim(); if (game.practice) cancelPractice(); }
   }
   if (e.code === 'KeyE') {
-    if (game.mode === 'walk' && typeof practiceInteract === 'function' && practiceInteract()) { }   // balls: machine, tee, putting green, put down
+    if (game.mode === 'walk' && game.rake >= 0) { if (!(game.rakeT > 0)) dropRake(); }     // put the rake down
+    else if (game.mode === 'walk' && !game.carry && typeof nearRake === 'function' && nearRake()) pickUpRake(nearRake());
+    else if (game.mode === 'walk' && typeof practiceInteract === 'function' && practiceInteract()) { }   // balls: machine, tee, putting green, put down
+    else if (game.mode === 'walk' && nearCart() && game.rake >= 0) showMsg('Put the rake down first', 1.4);
     else if (game.mode === 'walk' && nearCart()) enterCart();
     else if (game.mode === 'walk' && nearOtherCart()) showMsg(`That's cart ${nearOtherCart().num}<small>your clubs are on cart ${CART.num}</small>`, 1.8);
     else if (game.mode === 'cart') exitCart();
@@ -1440,8 +1448,9 @@ function updateWalk(dt) {
   if (run) { game.stamina -= dt / 7; if (game.stamina <= 0) { game.stamina = 0; game.exhausted = true; showMsg('Out of breath!<small>Walk a bit to recover</small>', 1.6); } }
   else game.stamina = Math.min(1, game.stamina + dt / (keys.ArrowUp || keys.ArrowDown ? 12 : 5));
   if (game.exhausted && game.stamina >= 0.35) game.exhausted = false;
-  const turn = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0);
-  const mv = (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0);
+  const busy = game.rakeT > 0;                               // raking: stand still until the strokes are done
+  const turn = busy ? 0 : (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0);
+  const mv = busy ? 0 : (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0);
   game.yaw += turn * dt * (run ? 2.0 : 1.7);
   const speed = mv * (swim ? 0.9 : (run ? 5.2 : game.exhausted ? 1.15 : 1.45) * (1 - 0.55 * clamp(pDepth / 1.0, 0, 1)));
   game.running = run && Math.abs(mv) > 0;
@@ -1668,8 +1677,10 @@ function updateActions() {
   let items = null, raised = false;
   const m = game.mode;
   if (m === 'walk' && game.swimming) items = [['ARROWS', 'Swim back to the shore']];
+  else if (m === 'walk' && game.rake >= 0) items = game.rakeT > 0 ? [['', 'Raking…']] : [['R', 'Rake the sand'], ['E', 'Put the rake down']];
   else if (m === 'walk') {
     items = typeof practiceActions === 'function' ? practiceActions() : null;
+    if (!items && !game.carry && typeof nearRake === 'function' && nearRake() && !nearBall()) items = [['E', 'Pick up the rake']];
     if (!items) {
       const ob = nearOtherBall(), oc = nearOtherCart();
       if (nearBall()) items = [['SPACE', 'Address the ball']].concat(greenReadAvailable() ? [['G', GREENREAD.on ? 'Hide the slope' : 'Read the green']] : []);
@@ -1712,7 +1723,7 @@ function frame() {
 
   switch (game.mode) {
     case 'cart': updateCart(dt); $('stamina').style.display = 'none'; game.stamina = Math.min(1, game.stamina + dt / 5); game.exhausted = game.exhausted && game.stamina < 0.35; aimRing.visible = powRing.visible = aimLine.visible = aimArrow.visible = false; break;
-    case 'walk': updateWalk(dt); aimRing.visible = powRing.visible = aimLine.visible = aimArrow.visible = false; break;
+    case 'walk': updateWalk(dt); if (typeof updateRake === 'function') updateRake(dt); aimRing.visible = powRing.visible = aimLine.visible = aimArrow.visible = false; break;
     case 'aim': updateAim(dt); $('prompt').style.display = 'none'; break;
     case 'charge': updateCharge(dt); updateAim(dt); break;
     case 'down': updateDown(dt); updateAim(dt); break;

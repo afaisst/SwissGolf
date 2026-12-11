@@ -75,11 +75,12 @@ The help bar at the bottom of the screen shows the keys you need at every moment
 | **Strength** | drag the lever on the half circle (or `+` `−`) – it starts at 0 % and stays where you leave it |
 | **Swing** | click **SWING** (or `Enter`) |
 | **Ball rolling** | hold `Space` to fast-forward |
-| **Interact** `E` | get in / out of the cart, take balls at a ball machine, fill a range tee, drop / pick up a practice ball |
+| **Interact** `E` | get in / out of the cart, take balls at a ball machine, fill a range tee, drop / pick up a practice ball, pick up / put down a bunker rake |
+| **Rake** `R` | with a rake in hand: rake the sand smooth – footprints, pitch marks and cart ruts disappear |
 | **Cart** | `↑` `↓` `←` `→` drive · `Space` brake · `V` first / third person · drag the mouse to look around · `C` look ahead |
 | **Green** | `G` read the green |
 | **Map** | `M` or the button in its corner: big map |
-| **Game** | `R` restart the hole · `N` sound · `P` scenic mode · `H` controls · `Esc` menu (save, settings, score card) |
+| **Game** | `N` sound · `P` scenic mode · `H` controls · `Esc` menu (save, restart the hole, settings, score card) |
 | **Players** | `1` – `4` or click a player chip to switch · hover a chip for statistics |
 
 Settings (in the menu, also during a round): sound, weather, wind, time of day, shadows, tall grass, and how far

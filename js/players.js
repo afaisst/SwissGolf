@@ -110,6 +110,7 @@ function updateBeacons() {
 
 /* ---------- switching ---------- */
 function switchPlayer(i, auto = false) {
+  if (game.rake >= 0 && typeof dropRake === 'function') dropRake(true);        // the rake stays where this player was
   const p = PLAYERS[i];
   if (!p || i === CUR || game.practice) return;
   if (!auto && ['flight', 'down', 'charge', 'result', 'penalty', 'holed'].includes(game.mode)) { showMsg('Wait until the shot is over', 1.4); return; }

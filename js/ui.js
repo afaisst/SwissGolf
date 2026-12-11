@@ -170,7 +170,7 @@ const ui = (() => {
     if (holeOut && next) {
       add(`Walk / drive to hole ${next}`, 'Enter', () => goToHole(next, 'walk'), 'primary');
       add(`Jump to hole ${next}`, 'J', () => goToHole(next, 'tee'));
-      add('Replay this hole', 'R', () => startHole(game.tee));
+      add('Replay this hole', '', () => startHole(game.tee));
     } else if (holeOut) {
       add('Play another round', 'Enter', newRound, 'primary');
       add('Main menu', '', toMainMenu);
@@ -248,7 +248,7 @@ const ui = (() => {
       if (card.mode === 'confirm') { if (e.code === 'Enter') card.confirm(); return true; }
       const next = nextHoleNo();
       if (card.mode === 'next') {
-        if (e.code === 'Enter' || e.code === 'KeyW') goToHole(next, 'walk'); else if (e.code === 'KeyJ') goToHole(next, 'tee'); else if (e.code === 'KeyR') startHole(game.tee);
+        if (e.code === 'Enter' || e.code === 'KeyW') goToHole(next, 'walk'); else if (e.code === 'KeyJ') goToHole(next, 'tee');
       } else if (card.mode === 'done' && e.code === 'Enter') newRound();
       return true;
     }

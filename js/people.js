@@ -595,7 +595,7 @@ const PEOPLE = (() => {
   /* ---------------- golfer poses ---------------- */
   const tmp = (x, y, z) => V(x, y, z);
   function update(g, ps, club) {
-    const clubVis = ps.mode !== 'sit' && !ps.swim; g.shaft.visible = g.grip.visible = g.clubHead.visible = clubVis;
+    const clubVis = ps.mode !== 'sit' && !ps.swim && !(ps.mode === 'walk' && ps.rake); g.shaft.visible = g.grip.visible = g.clubHead.visible = clubVis;
     if (ps.mode === 'walk' && ps.swim) {  // swimming (deep water): breaststroke – body leaning into the water, arms circling in front
       const t = ps.phase, c = Math.cos(t), sn = Math.sin(t);
       torso(g, tmp(0, PELVIS_Y - 0.05, -0.08), qyx(0, 0.3), qyx(0, 0.35), qx(-0.45));
@@ -642,6 +642,11 @@ const PEOPLE = (() => {
       const sw = (run ? 0.7 : 0.38) * k * Math.cos(ph);
       armFK(g, 0, -sw, run ? 1.0 : 0.2 + 0.15 * Math.max(0, -sw), 0.15);
       const hR = armFK(g, 1, sw * 0.6, run ? 0.9 : 0.25 + 0.1 * Math.max(0, sw), 0.05);
+      if (ps.rake) {                    // both hands on the rake handle (top hand right, lower hand left)
+        const top = ps.rake.top, lo = top.clone().lerp(ps.rake.R, 0.3).add(tmp(0.07, 0, 0));
+        armIK(g, 1, top, tmp(-0.8, -0.7, -0.2)); armIK(g, 0, lo, tmp(0.8, -0.7, -0.2));
+        apply(g); return;
+      }
       apply(g);
       // the club in the right hand
       const L = CLUBS[club].len, cdir = tmp(0, -0.55, 0.85).normalize();

@@ -8,7 +8,8 @@ const CONTROLS_EN = `
       <p><kbd>↑</kbd><kbd>↓</kbd> walk · <kbd>←</kbd><kbd>→</kbd> turn</p>
       <p>hold <kbd>Shift</kbd> + <kbd>↑</kbd> run – watch your stamina</p>
       <p><kbd>Space</kbd> at your ball: take your stance</p>
-      <p><kbd>E</kbd> interact: ball machines, fill a range tee, drop / pick up practice balls, the cart</p></div>
+      <p><kbd>E</kbd> interact: ball machines, fill a range tee, drop / pick up practice balls, the cart, pick up / put down a bunker rake</p>
+      <p><kbd>R</kbd> with a rake in hand: rake the sand smooth (footprints, pitch marks, cart ruts)</p></div>
     <div><h4>Shot</h4>
       <p><b>press and drag</b> left / right on the course to aim (mouse, finger or pen) – or <kbd>←</kbd><kbd>→</kbd> (<kbd>Shift</kbd> = fine)</p>
       <p>pick a club: click it in the list, mouse wheel, or <kbd>↑</kbd><kbd>↓</kbd></p>
@@ -20,8 +21,8 @@ const CONTROLS_EN = `
       <p><kbd>E</kbd> hop on / off · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> drive · <kbd>Space</kbd> brake</p>
       <p><kbd>V</kbd> first / third person · drag with the mouse to look around (360°) · <kbd>C</kbd> look ahead</p></div>
     <div><h4>Game</h4>
-      <p><kbd>M</kbd> big map · <kbd>R</kbd> restart hole · <kbd>N</kbd> sound · <kbd>P</kbd> scenic view (no text, for screenshots)</p>
-      <p><kbd>H</kbd> controls · <kbd>Esc</kbd> menu</p>
+      <p><kbd>M</kbd> big map · <kbd>N</kbd> sound · <kbd>P</kbd> scenic view (no text, for screenshots)</p>
+      <p><kbd>H</kbd> controls · <kbd>Esc</kbd> menu (save, restart hole, score card, settings)</p>
       <p><kbd>1</kbd>–<kbd>4</kbd> or click a player chip: switch player · hover a chip for statistics</p></div>
   </div>`;
 const CONTROLS_DE = `
@@ -30,7 +31,8 @@ const CONTROLS_DE = `
       <p><kbd>↑</kbd><kbd>↓</kbd> gehen · <kbd>←</kbd><kbd>→</kbd> drehen</p>
       <p><kbd>Shift</kbd> + <kbd>↑</kbd> gedrückt halten: rennen – achte auf deine Ausdauer</p>
       <p><kbd>Leertaste</kbd> bei deinem Ball: Ball ansprechen</p>
-      <p><kbd>E</kbd> benutzen: Ballautomaten, Range-Abschlag füllen, Übungsbälle fallen lassen / aufheben, Golfwagen</p></div>
+      <p><kbd>E</kbd> benutzen: Ballautomaten, Range-Abschlag füllen, Übungsbälle fallen lassen / aufheben, Golfwagen, Bunkerrechen aufnehmen / hinlegen</p>
+      <p><kbd>R</kbd> mit dem Rechen in der Hand: den Sand glatt rechen (Fussspuren, Einschläge, Golfwagen-Spuren)</p></div>
     <div><h4>Schlag</h4>
       <p><b>drücken und ziehen</b> nach links / rechts auf dem Platz zum Zielen (Maus, Finger oder Stift) – oder <kbd>←</kbd><kbd>→</kbd> (<kbd>Shift</kbd> = fein)</p>
       <p>Schläger wählen: in der Liste anklicken, Mausrad oder <kbd>↑</kbd><kbd>↓</kbd></p>
@@ -42,8 +44,8 @@ const CONTROLS_DE = `
       <p><kbd>E</kbd> ein- / aussteigen · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> fahren · <kbd>Leertaste</kbd> bremsen</p>
       <p><kbd>V</kbd> Ich- / Verfolger-Ansicht · mit der Maus ziehen zum Umschauen (360°) · <kbd>C</kbd> nach vorne schauen</p></div>
     <div><h4>Spiel</h4>
-      <p><kbd>M</kbd> grosse Karte · <kbd>R</kbd> Loch neu starten · <kbd>N</kbd> Ton · <kbd>P</kbd> Panorama-Modus (ohne Text, für Screenshots)</p>
-      <p><kbd>H</kbd> Steuerung · <kbd>Esc</kbd> Menü</p>
+      <p><kbd>M</kbd> grosse Karte · <kbd>N</kbd> Ton · <kbd>P</kbd> Panorama-Modus (ohne Text, für Screenshots)</p>
+      <p><kbd>H</kbd> Steuerung · <kbd>Esc</kbd> Menü (speichern, Loch neu starten, Scorekarte, Einstellungen)</p>
       <p><kbd>1</kbd>–<kbd>4</kbd> oder Spieler-Chip anklicken: Spieler wechseln · Maus über einen Chip: Statistik</p></div>
   </div>`;
 function controlsHTML() { return typeof I18N !== 'undefined' && I18N.lang === 'de' ? CONTROLS_DE : CONTROLS_EN; }
