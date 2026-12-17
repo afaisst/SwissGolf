@@ -61,7 +61,56 @@ function spawnSplash(x, z, speed = 20) {
   FX.splashes.push({ t: 0, mist, k, pts, pos, vel, born, N, y0, rings, x, z });
 }
 
+// bunker shot: sand sprays out in the shot direction (dx, dz: unit vector), lands and stays where it falls
+function spawnSandSpray(x, z, dx, dz, power = 0.6) {
+  if (!FX.dropTex) FX.dropTex = dropTexture();
+  const y0 = Hw(x, z) + 0.02, k = 0.55 + 0.6 * clamp(power, 0, 1), N = Math.round(700 * k);
+  const pos = new Float32Array(N * 3), vel = new Float32Array(N * 3), born = new Float32Array(N), done = new Uint8Array(N);
+  const sx = -dz, sz = dx;                                                   // sideways
+  for (let i = 0; i < N; i++) {
+    const fw = (1.5 + Math.random() * 6.5) * k, up = (1.2 + Math.random() * 3.8) * k * (0.6 + 0.4 * Math.random()), side = (Math.random() - 0.5) * 3.2 * k;
+    vel[i * 3] = dx * fw + sx * side; vel[i * 3 + 1] = up; vel[i * 3 + 2] = dz * fw + sz * side;
+    pos[i * 3] = x + (Math.random() - 0.5) * 0.15; pos[i * 3 + 1] = y0; pos[i * 3 + 2] = z + (Math.random() - 0.5) * 0.15;
+    born[i] = Math.random() * 0.06;
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ size: 0.05, map: FX.dropTex, transparent: true, depthWrite: false, opacity: 1, color: 0xcbb78a });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
+  // a little dust cloud that drifts with the wind
+  const dust = new THREE.Sprite(new THREE.SpriteMaterial({ map: FX.dropTex, color: 0xd9c9a0, transparent: true, depthWrite: false, opacity: 0.7 }));
+  dust.position.set(x + dx * 0.4, y0 + 0.3, z + dz * 0.4); dust.scale.setScalar(0.4); scene.add(dust);
+  FX.sand = FX.sand || []; FX.sand.push({ t: 0, pts, pos, vel, born, done, N, dust, k, x, z, dx, dz, landed: 0 });
+}
+function updateSandSprays(dt) {
+  if (!FX.sand) return;
+  for (let s = FX.sand.length - 1; s >= 0; s--) {
+    const S = FX.sand[s]; S.t += dt;
+    for (let i = 0; i < S.N; i++) {
+      if (S.done[i] || S.t < S.born[i]) continue;
+      const j = i * 3;
+      S.vel[j + 1] -= 9.81 * dt;
+      S.vel[j] += (wind.x * 0.3 - S.vel[j] * 0.6) * dt; S.vel[j + 2] += (wind.z * 0.3 - S.vel[j + 2] * 0.6) * dt;
+      S.pos[j] += S.vel[j] * dt; S.pos[j + 1] += S.vel[j + 1] * dt; S.pos[j + 2] += S.vel[j + 2] * dt;
+      const g = Hw(S.pos[j], S.pos[j + 2]);
+      if (S.pos[j + 1] <= g && S.vel[j + 1] < 0) {                         // landed: every 14th grain leaves a mark on the ground
+        S.done[i] = 1; S.pos[j + 1] = -1e4;
+        if (S.landed++ % 14 === 0 && typeof addSandDecal === 'function') {
+          const px = S.pos[j], pz = S.pos[j + 2], inBunker = typeof Sw === 'function' && Sw(px, pz) === S_BUNKER;
+          addSandDecal(inBunker ? 'piles' : 'spill', px, pz, Math.random() * Math.PI * 2, inBunker ? 0.6 + Math.random() * 0.7 : 0.5 + Math.random() * 0.9);
+        }
+      }
+    }
+    S.pts.geometry.attributes.position.needsUpdate = true;
+    const mt = S.t / 1.6; S.dust.scale.setScalar((0.5 + 2.2 * mt) * S.k); S.dust.position.x += (wind.x * 0.5 + S.dx * 0.8 * (1 - mt)) * dt; S.dust.position.z += (wind.z * 0.5 + S.dz * 0.8 * (1 - mt)) * dt;
+    S.dust.position.y += 0.25 * dt; S.dust.material.opacity = 0.55 * Math.max(0, 1 - mt) ** 1.3;
+    if (S.t > 3) {
+      scene.remove(S.pts); S.pts.geometry.dispose(); S.pts.material.dispose(); scene.remove(S.dust); S.dust.material.dispose();
+      FX.sand.splice(s, 1);
+    }
+  }
+}
 function updateEffects(dt) {
+  updateSandSprays(dt);
   for (let s = FX.splashes.length - 1; s >= 0; s--) {
     const S = FX.splashes[s]; S.t += dt;
     let alive = 0;

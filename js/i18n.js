@@ -15,7 +15,7 @@ const I18N = (() => {
     'Real Swiss golf courses – real terrain, real trees.': 'Echte Schweizer Golfplätze – echtes Gelände, echte Bäume.',
     'Load game': 'Spiel laden', 'Courses': 'Plätze', 'Controls': 'Steuerung', 'Settings': 'Einstellungen',
     'Choose a course': 'Platz wählen', '← All courses': '← Alle Plätze', 'New round': 'Neue Runde', 'Players': 'Spieler',
-    '+ Add player': '+ Spieler hinzufügen', 'Start at': 'Start bei', 'Weather': 'Wetter', 'Wind': 'Wind', 'Time of day': 'Tageszeit',
+    '+ Add player': '+ Spieler hinzufügen', 'Start at': 'Start bei', 'Weather': 'Wetter', 'Wind': 'Wind', 'Time of day': 'Tageszeit', 'Tee time': 'Abschlagzeit', 'replay this shot · no penalty': 'Schlag wiederholen · ohne Strafe', 'Replay this shot without penalty': 'Diesen Schlag ohne Strafe wiederholen', 'level': 'eben', 'Choose a club': 'Schläger wählen', 'B · mouse wheel': 'B · Mausrad', '★ recommended · carry distance': '★ empfohlen · Carry-Distanz', ' recommended · carry distance': ' empfohlen · Carry-Distanz', 'Drag the hands to set the time': 'Zeiger ziehen, um die Zeit zu stellen', 'Done': 'Fertig',
     'Tee off': 'Abschlagen', 'Load course & tee off': 'Platz laden & abschlagen', 'Loading course…': 'Platz wird geladen…',
     'Sound': 'Ton', 'On': 'Ein', 'Off': 'Aus', 'Off (faster)': 'Aus (schneller)', 'Shadows': 'Schatten', 'Detailed trees up to': 'Detaillierte Bäume bis',
     'Tall grass & flowers': 'Hohes Gras & Blumen', 'Some': 'Etwas', 'Full': 'Voll', 'Language': 'Sprache',
@@ -54,6 +54,8 @@ const I18N = (() => {
     'Local Rule E-5': 'Platzregel E-5', 'Round': 'Runde', 'Longest drive': 'Längster Drive', 'Fairways hit': 'Fairways getroffen',
     'Putts': 'Putts', 'Penalty strokes': 'Strafschläge', 'Best hole': 'Bestes Loch', 'holed out': 'eingelocht',
     // messages
+    'Touch controls': 'Touch-Steuerung', 'Auto (touch screens)': 'Auto (Touchscreens)', 'Walk – push to the rim to run': 'Gehen – bis zum Rand schieben zum Rennen',
+    'Drag to turn': 'Ziehen zum Drehen', 'Drive with the joystick · tap E to get out': 'Mit dem Joystick fahren · E antippen zum Aussteigen',
     'Hop in!': 'Einsteigen!', 'Drive with the arrow keys · E to get out': 'Mit den Pfeiltasten fahren · E zum Aussteigen',
     'The cart is full': 'Der Golfwagen ist voll', 'Stop the cart first': 'Zuerst anhalten', 'Set the strength first': 'Zuerst die Stärke einstellen',
     'drag the lever on the half circle': 'den Hebel auf dem Halbkreis ziehen', 'Splash!': 'Platsch!', 'Penalty area – choose your relief': 'Penalty Area – wähle deine Erleichterung',

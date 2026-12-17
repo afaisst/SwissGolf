@@ -47,9 +47,9 @@ const world = new THREE.Group(); scene.add(world); // all course meshes
 const texCanvas = document.createElement('canvas'); texCanvas.width = TW; texCanvas.height = TH;
 
 const C = {
-  rough: [72, 108, 38], deep: [80, 110, 44], semi: [86, 128, 44], fair1: [108, 158, 54], fair2: [96, 145, 48],
-  fringe: [92, 150, 52], green1: [104, 170, 62], green2: [94, 160, 56], collar: [62, 104, 36], tee1: [124, 180, 66], tee2: [110, 166, 58], teeEdge: [64, 98, 36],
-  sand: [228, 214, 176], bed: [58, 70, 52], mud: [96, 92, 58], path: [150, 138, 112], road: [96, 98, 102],
+  rough: [96, 138, 50], deep: [86, 122, 46], semi: [106, 152, 54], fair1: [116, 170, 58], fair2: [102, 156, 50],
+  fringe: [108, 164, 58], green1: [114, 180, 66], green2: [105, 171, 61], collar: [104, 164, 58], tee1: [124, 180, 66], tee2: [110, 166, 58], teeEdge: [64, 98, 36],
+  sand: [232, 220, 186], dirt: [138, 112, 78], bed: [58, 70, 52], mud: [96, 92, 58], path: [150, 138, 112], road: [96, 98, 102],
   building: [120, 116, 108], forest: [50, 74, 30], range1: [104, 152, 54], range2: [96, 142, 50]
 };
 // alpha channel = how long the grass is (drives the detail texture contrast in the terrain shader)
@@ -80,7 +80,8 @@ function buildSurfaceSDF() {
         if (!band[k]) d = mask[k] ? -SDF_RANGE : SDF_RANGE;
         else {
           const x = X0 + (px + 0.5) * RES; d = 1e9; let ins = false;
-          for (const f of list) { if (!inBox(x, s, f.bb, SDF_RANGE + 1)) continue; const q = lineDist(x, s, f.pts); if (q < d) d = q; if (!ins && inBox(x, s, f.bb) && pointInPoly(x, s, f.pts)) ins = true; }
+          for (const f of list) { if (!inBox(x, s, f.bb, SDF_RANGE + 1)) continue; const q = lineDist(x, s, f.pts); if (q < d) d = q; }
+          ins = mask[k] === 1;
           d = Math.min(d, SDF_RANGE); if (ins) d = -d;
         }
         out[(row + px) * 4 + ch] = Math.round(clamp(128 + d / SDF_RANGE * 127, 0, 255));
@@ -160,6 +161,17 @@ function makeDetailTexture() {
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return t;
 }
+// photo grass detail (textures/grass_detail.js – luminance only, tileable); a flat grey texture if the file is missing
+function makePhotoTexture() {
+  const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const img = new Image();
+  img.onload = () => { t.image = img; t.needsUpdate = true; };
+  if (typeof GRASS_PHOTO !== 'undefined') img.src = GRASS_PHOTO;
+  const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 4, 4);
+  t.image = c; t.needsUpdate = true;
+  return t;
+}
 function makeWaterNormal() {
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
   const ctx = c.getContext('2d'), img = ctx.createImageData(N, N);
@@ -207,23 +219,28 @@ function buildTerrain() {
   paintCourse();
   const tex = new THREE.CanvasTexture(texCanvas);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const detail = makeDetailTexture();
+  const detail = makeDetailTexture(), photo = makePhotoTexture();
   const sdf = buildSurfaceSDF();
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.93, metalness: 0, envMapIntensity: 0.38 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      detailMap: { value: detail }, sdfMap: { value: sdf }, sdfRange: { value: SDF_RANGE },
+      detailMap: { value: detail }, photoMap: { value: photo }, sdfMap: { value: sdf }, sdfRange: { value: SDF_RANGE },
       detailRep: { value: new THREE.Vector2((X1 - X0), (S1 - S0)) },   // metres across the course
       gridOrigin: { value: new THREE.Vector2(X0, S0) },
       cFair1: { value: lin(...C.fair1) }, cFair2: { value: lin(...C.fair2) }, cSemi: { value: lin(...C.semi) }, cFringe: { value: lin(...C.fringe) },
       cGreen1: { value: lin(...C.green1) }, cGreen2: { value: lin(...C.green2) }, cCollar: { value: lin(...C.collar) },
       cTee1: { value: lin(...C.tee1) }, cTee2: { value: lin(...C.tee2) }, cTeeEdge: { value: lin(...C.teeEdge) },
-      cSand: { value: lin(...C.sand) }, cLip: { value: lin(78, 104, 42) },
+      cSand: { value: lin(...C.sand) }, cDirt: { value: lin(...C.dirt) },
+      uSunView: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
     });
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D detailMap, sdfMap; uniform vec2 detailRep, gridOrigin; uniform float sdfRange;
-        uniform vec3 cFair1, cFair2, cSemi, cFringe, cGreen1, cGreen2, cCollar, cTee1, cTee2, cTeeEdge, cSand, cLip;
+        uniform vec3 uSunView, uSunCol;
+        float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        vec3 hash32(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+        float vnoise2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y); }
+        uniform sampler2D detailMap, photoMap, sdfMap; uniform vec2 detailRep, gridOrigin; uniform float sdfRange;
+        uniform vec3 cFair1, cFair2, cSemi, cFringe, cGreen1, cGreen2, cCollar, cTee1, cTee2, cTeeEdge, cSand, cDirt;
         float inside(float d) { float w = max(fwidth(d) * 0.7, 0.015); return 1.0 - smoothstep(-w, w, d); }   // anti-aliased edge
         float stripe(float u, float width) { float f = fract(u / (2.0 * width)); float w = max(fwidth(u) / (2.0 * width), 0.002); return smoothstep(0.5 - w, 0.5 + w, f) - smoothstep(1.0 - w, 1.0, f) + (1.0 - smoothstep(0.0, w, f)); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -237,26 +254,80 @@ function buildTerrain() {
         vec3 col = diffuseColor.rgb;
         // semi-rough collar round the fairway, then the fairway with mowing stripes
         float semi = inside(dF - 2.5); col = mix(col, cSemi * lum, semi); glen = mix(glen, 0.6, semi);
-        float fw = inside(dF); col = mix(col, mix(cFair1, cFair2, stripe(wp.y + wp.x * 0.25, 8.0)) * lum, fw); glen = mix(glen, 0.3, fw);
+        float fw = inside(dF);
+        {
+          // fairway: mowing stripes that wander a little, patchy colour (greener / drier), yellowish dry spots, sanded divots
+          float wob = (vnoise2(wp / 13.0 + 4.0) - 0.5) * 1.6;
+          vec3 fc = mix(cFair1, cFair2, stripe(wp.y + wp.x * 0.25 + wob, 8.0)) * lum;
+          float pv = vnoise2(wp / 16.0) * 0.55 + vnoise2(wp / 4.7 + 11.0) * 0.3 + vnoise2(wp / 1.3 + 5.0) * 0.15;
+          fc *= 1.0 + (pv - 0.5) * 0.6;
+          float fpx = length(fwidth(wp));                                         // close up: clumpy, uneven turf
+          fc *= 1.0 + (vnoise2(wp / 0.35 + 2.0) - 0.5) * 0.18 * (1.0 - smoothstep(0.02, 0.08, fpx)) + (vnoise2(wp / 0.1 + 8.0) - 0.5) * 0.14 * (1.0 - smoothstep(0.006, 0.025, fpx));
+          fc = mix(fc, fc * vec3(1.1, 1.03, 0.78), smoothstep(0.52, 0.82, vnoise2(wp / 7.0 + 3.0)) * 0.8);      // dry patches
+          fc = mix(fc, fc * vec3(0.86, 0.95, 0.86), smoothstep(0.6, 0.88, vnoise2(wp / 3.1 + 17.0)) * 0.55);     // lusher, darker clumps
+          float near = 1.0 - smoothstep(0.03, 0.12, length(fwidth(wp)));
+          vec2 dc = floor(wp / 1.1); float dh = hash12(dc + 0.37);
+          if (dh > 0.965 && near > 0.0) {                                       // divot (filled with sand and seed) or worn spot
+            vec2 q = fract(wp / 1.1) - 0.5; float an = hash12(dc + 9.1) * 6.2832; q = mat2(cos(an), -sin(an), sin(an), cos(an)) * q;
+            float e = length(q / vec2(0.11, 0.055)), dv = 1.0 - smoothstep(0.8, 1.0, e);
+            vec3 dcol = dh > 0.985 ? vec3(0.42, 0.36, 0.22) : fc * vec3(1.05, 0.95, 0.65);
+            fc = mix(fc, dcol * (0.9 + 0.2 * hash12(floor(wp / 0.02))), dv * near * 0.85);
+          }
+          col = mix(col, fc, fw);
+        }
+        glen = mix(glen, 0.3, fw);
         // tee box with a darker edge
         float te = inside(dT); vec3 tc = mix(cTee1, cTee2, stripe(wp.x - wp.y, 2.2)); tc = mix(tc, cTeeEdge, smoothstep(-0.34, -0.14, dT));     // darker mown edge just inside the boundary
         col = mix(col, tc * lum, te); glen = mix(glen, 0.22, te);
         // fringe, the dark cut line and the green
+        // crisp mown edges, but only a small change in colour (lighter, finer green) – no dark collar line
         float fr = inside(dG - 1.3); col = mix(col, cFringe * lum, fr); glen = mix(glen, 0.2, fr);
-        float gr = inside(dG); vec3 gc = mix(cGreen1, cGreen2, stripe(wp.x + wp.y, 1.6)); gc = mix(gc, cCollar, inside(abs(dG + 0.1) - 0.1));
+        float gr = inside(dG); vec3 gc = mix(cGreen1, cGreen2, stripe(wp.x + wp.y, 1.6) * 0.85);
+        gc = mix(gc, cCollar, (1.0 - smoothstep(0.0, 0.3, abs(dG + 0.2))) * 0.3);         // faint, soft collar just inside the edge
         col = mix(col, gc * mix(1.0, lum, 0.5), gr); glen = mix(glen, 0.0, gr);
-        // bunkers: a dark grass lip, then sand
-        float lip = inside(dB - 0.35); col = mix(col, cLip * lum, lip * 0.6);
-        float bk = inside(dB); col = mix(col, cSand * (0.95 + 0.1 * lum) * mix(0.84, 1.0, smoothstep(0.0, 0.5, -dB)), bk); glen = mix(glen, 0.0, bk);
+        // bunkers: grass right up to a clean edge (a little darker at the lip), a thin band of brown dirt, then light sand
+        float bk = inside(dB);
+        col *= 1.0 - 0.07 * inside(dB - 0.15) * (1.0 - bk);
+        float grain = texture2D(photoMap, wm / 0.4 + 0.5).r, grain2 = texture2D(photoMap, wm / 1.9 + 0.13).r;
+        // sand grains: per-grain brightness (3 mm and 1 cm cells, faded out before they alias), small ripples and wind/rake streaks
+        float px = length(fwidth(wm));
+        float g3 = hash12(floor(wm / 0.005)) - 0.5, g10 = vnoise2(wm / 0.015) - 0.5, g40 = vnoise2(wm / 0.06 + 7.0) - 0.5;
+        float grainy = g3 * 0.34 * (1.0 - smoothstep(0.003, 0.009, px)) + g10 * 0.24 * (1.0 - smoothstep(0.01, 0.03, px)) + g40 * 0.14 * (1.0 - smoothstep(0.04, 0.12, px));
+        float ripple = vnoise2(vec2(wm.x * 0.7 + wm.y * 0.2, wm.y * 3.0 - wm.x * 0.6)) - 0.5;
+        vec3 sc = cSand * (0.97 + 0.06 * lum) * mix(0.86, 1.0, smoothstep(0.1, 1.2, -dB)) * (0.95 + 0.07 * grain + 0.05 * grain2) * (1.0 + grainy + ripple * 0.05);
+        sc *= mix(vec3(1.0), vec3(1.04, 0.98, 0.9), step(0.9, hash12(floor(wm / 0.005) + 3.1)));   // a few darker, yellower grains
+        float rim = 1.0 - inside(dB + 0.05);                                     // the outer 5 cm of the bunker
+        sc = mix(sc, cDirt * (0.85 + 0.3 * grain), rim * 0.75 * (1.0 - smoothstep(0.02, 0.1, length(fwidth(wm)))));
+        col = mix(col, sc, bk); glen = mix(glen, 0.0, bk);
         diffuseColor.rgb = col;
         float b1 = texture2D(detailMap, wm / mix(0.9, 1.7, glen)).r;            // blades (no blades in sand)
         float b2 = texture2D(detailMap, wm / 3.7 + 0.37).r;
         float bl = texture2D(detailMap, wm / 23.0 + 0.71).g;                     // patches
         float contrast = mix(0.35, 1.0, glen) * (1.0 - bk);
-        diffuseColor.rgb *= 1.0 + ((b1 - 0.5) * 1.7 + (b2 - 0.5) * 0.6) * contrast;
-        diffuseColor.rgb *= 0.92 + 0.16 * bl;`);
+        float p1 = texture2D(photoMap, wm / mix(0.5, 0.9, glen)).r - 0.5, p2 = texture2D(photoMap, wm / 2.7 + 0.21).r - 0.5;   // photo grass
+        diffuseColor.rgb *= 1.0 + ((b1 - 0.5) * 1.2 + (b2 - 0.5) * 0.45) * contrast + (p1 * 0.75 + p2 * 0.3) * mix(0.55, 1.0, glen) * (1.0 - bk);
+        diffuseColor.rgb *= 0.92 + 0.16 * bl;
+        float sandK = bk * (1.0 - rim);`)
+      // glints: a few grains act as tiny mirrors – each has its own facet direction, so they twinkle as the view moves
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          vec2 gc = floor(wm / 0.008); vec3 hr = hash32(gc);
+          float on = step(0.9, hr.z);
+          vec3 fn = normalize(normal + (hr - 0.5) * vec3(1.6, 1.6, 0.0) * 1.0 + vec3(0.0, 0.0, 0.0));
+          vec3 V = normalize(vViewPosition), R = reflect(-V, fn);
+          float spec = pow(max(dot(R, uSunView), 0.0), 30.0);
+          vec2 f = fract(wm / 0.008) - 0.5; float dotS = 1.0 - smoothstep(0.2, 0.42, length(f));         // round grain
+          float fadeD = 1.0 - smoothstep(0.006, 0.035, length(fwidth(wm)));                                  // only where grains are resolvable
+          totalEmissiveRadiance += uSunCol * spec * on * dotS * fadeD * sandK * 9.0;
+        }`);
+    mat.userData.shader = sh;
   };
   terrainMesh = new THREE.Mesh(geo, mat);
+  terrainMesh.onBeforeRender = (r, s, cam) => {        // sun direction (view space) and strength for the sand glints
+    const u = mat.userData.shader && mat.userData.shader.uniforms; if (!u) return;
+    u.uSunView.value.copy(sunDir).transformDirection(cam.matrixWorldInverse);
+    u.uSunCol.value.copy(sunLight.color).multiplyScalar(sunLight.intensity * (typeof WEATHER !== 'undefined' && WEATHER.sunEl < 0 ? 0 : 1));
+  };
   terrainMesh.receiveShadow = true;
   world.add(terrainMesh);
 }
@@ -765,7 +836,8 @@ function makeGolfer(opt = {}) {
     const ks = root.scale.x;   // club parts live in the figure's space: undo the figure's scale
     g.shaft = limb(0.007 / ks, 0.009 / ks, new THREE.MeshStandardMaterial({ color: 0xbfc4c8, metalness: 0.9, roughness: 0.3 }));
     g.grip = limb(0.013 / ks, 0.013 / ks, new THREE.MeshStandardMaterial({ color: 0x111111 }));
-    g.clubHead = new THREE.Mesh(new THREE.BoxGeometry(0.1 / ks, 0.05 / ks, 0.03 / ks), new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.9, roughness: 0.25 }));
+    g.clubHead = new THREE.Mesh(new THREE.BoxGeometry(0.03 / ks, 0.05 / ks, 0.1 / ks).translate(-0.02 / ks, 0, 0),   // heel-to-toe points at the ball, face looks at the target
+      new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.9, roughness: 0.25 }));
     g.clubHead.castShadow = true; root.add(g.clubHead);
     scene.add(root);
     return g;
@@ -807,7 +879,7 @@ function makeGolfer(opt = {}) {
   const handR = new THREE.Mesh(handGeo, skin); root.add(handR);
   const shaft = limb(0.007, 0.009, new THREE.MeshStandardMaterial({ color: 0xbfc4c8, metalness: 0.9, roughness: 0.3 }));
   const grip = limb(0.013, 0.013, new THREE.MeshStandardMaterial({ color: 0x111111 }));
-  const clubHead = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.03), new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.9, roughness: 0.25 }));
+  const clubHead = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.1).translate(-0.02, 0, 0), new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.9, roughness: 0.25 }));
   clubHead.castShadow = true; root.add(clubHead);
   if (female) root.scale.setScalar(0.95);
   scene.add(root);
@@ -1115,9 +1187,13 @@ function launch() {
   if (lie === S_BUNKER) { // feet dug in, and the club blasts the sand out under the ball
     sandStance();
     const t = aimDir(); addSandDecal('blasts', game.ball.x + t.x * 0.08, game.ball.z + t.z * 0.08, game.aimYaw + Math.PI / 2, 0.6 + 0.6 * game.power);
+    if (typeof spawnSandSpray === 'function') spawnSandSpray(game.ball.x, game.ball.z, t.x, t.z, game.power);   // sand flies out in the shot direction
   }
   const st = launchState(game.ball, game.club, Math.max(0.02, game.power), game.aimYaw, lie, true);
   const P = game.practice ? null : activePlayer();
+  // what a mulligan restores: the stroke count, the player's statistics and the spot the shot was played from
+  game.mullSnap = P ? { stats: { ...P.stats }, strokes: game.strokes - 1, prev: { ...game.prev }, cur: CUR } : null;
+  if (typeof HUD !== 'undefined') HUD.hideMull();
   if (P) {
     if (CLUBS[game.club].putter) { P.stats.putts++; P.stats.holePutts++; }
     st.drive = !game.practice && game.prev.onTee && COURSE.par >= 4 && !CLUBS[game.club].putter;   // tee shot on a par 4/5: counts for drives & fairways
@@ -1169,6 +1245,7 @@ function shotFinished(ev) {
   }
   game.mode = 'result'; game.resultT = 0;
   showMsg(`${title}<small>${sub}</small>`, 3);
+  if (game.mullSnap && typeof HUD !== 'undefined') HUD.offerMulligan();      // 5 s to take the shot back
   updateHUD();
 }
 /* ---------- Rules of Golf relief (Rule 17 penalty areas, Rule 18.2 out of bounds, Model Local Rule E-5) ---------- */
@@ -1218,6 +1295,21 @@ function takeRelief(o, label) {
   trail.material.opacity = 0.35;
   showMsg(`${label}<small>${o.strokes} penalty stroke${o.strokes > 1 ? 's' : ''} · you play your ${ordinal(game.strokes + 1)} shot</small>`, 3);
   updateHUD();
+}
+// Mulligan (casual play): the last shot doesn't count – the ball goes back to where it was played, no penalty
+function mulligan() {
+  const m = game.mullSnap;
+  if (!m || CUR !== m.cur || !['result', 'walk'].includes(game.mode)) return false;
+  const P = activePlayer(); if (P) Object.assign(P.stats, m.stats);
+  game.strokes = m.strokes; game.mullSnap = null;
+  game.ball.set(m.prev.x, 0, m.prev.z); game.ballOnTee = !!m.prev.onTee; placeBallMesh();
+  game.mode = 'walk'; pose.mode = 'walk';
+  game.player.set(golfer.root.position.x, 0, golfer.root.position.z);
+  game.yaw = yawTo(game.player.x, game.player.z, game.ball.x, game.ball.z); camSnap = true;
+  trailReset();
+  showMsg(`Mulligan<small>no penalty · play your ${ordinal(game.strokes + 1)} shot again</small>`, 2.6);
+  updateHUD();
+  return true;
 }
 function ordinal(n) { return n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'); }
 
@@ -1443,14 +1535,15 @@ function updateWalk(dt) {
   const swim = pDepth > 1.0, wade = pDepth > 0.25;
   if (pDepth > 0.05 && !game.inWater) sfx.splash();
   game.inWater = pDepth > 0.05; game.swimming = swim;
-  const wantsRun = runKeyHeld() && keys.ArrowUp && !wade;
+  const stick = typeof TOUCH !== 'undefined' ? TOUCH.walk() : null;      // touch joystick (analog)
+  const wantsRun = (runKeyHeld() && keys.ArrowUp || (stick && stick.run)) && !wade;
   const run = wantsRun && !game.exhausted && game.stamina > 0;
   if (run) { game.stamina -= dt / 7; if (game.stamina <= 0) { game.stamina = 0; game.exhausted = true; showMsg('Out of breath!<small>Walk a bit to recover</small>', 1.6); } }
-  else game.stamina = Math.min(1, game.stamina + dt / (keys.ArrowUp || keys.ArrowDown ? 12 : 5));
+  else game.stamina = Math.min(1, game.stamina + dt / (keys.ArrowUp || keys.ArrowDown || stick ? 12 : 5));
   if (game.exhausted && game.stamina >= 0.35) game.exhausted = false;
   const busy = game.rakeT > 0;                               // raking: stand still until the strokes are done
-  const turn = busy ? 0 : (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0);
-  const mv = busy ? 0 : (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0);
+  const turn = busy ? 0 : clamp((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0) + (stick ? stick.turn : 0), -1, 1);
+  const mv = busy ? 0 : clamp((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0) + (stick ? stick.mv : 0), -0.6, 1);
   game.yaw += turn * dt * (run ? 2.0 : 1.7);
   const speed = mv * (swim ? 0.9 : (run ? 5.2 : game.exhausted ? 1.15 : 1.45) * (1 - 0.55 * clamp(pDepth / 1.0, 0, 1)));
   game.running = run && Math.abs(mv) > 0;
@@ -1689,7 +1782,7 @@ function updateActions() {
       else if (oc) items = [['', `That's cart ${oc.num} – your clubs are on cart ${CART.num}`]];
     }
     // standing still with nothing to do here: show how to walk and run (gone as soon as the golfer moves)
-    const moving = keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight;
+    const moving = keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || (typeof TOUCH !== 'undefined' && TOUCH.stickHeld());
     const now = performance.now(); if (moving || !game.idleSince) game.idleSince = now;
     if (!items && !moving && now - game.idleSince > 400) items = [['ARROWS', 'Walk'], ['SHIFT', 'Hold to run']];
   } else if (m === 'cart') {
@@ -1755,8 +1848,10 @@ function frame() {
   waterNormal.offset.x += dt * (0.002 + wind.x * 0.0015); waterNormal.offset.y -= dt * (0.003 + wind.z * 0.0015);
   updateWindHUD();
   if (game.mode === 'walk' || game.mode === 'flight' || game.mode === 'cart') $('toPin').textContent = fmt(distToPin(game.mode === 'flight' ? game.shot.x : game.ball.x, game.mode === 'flight' ? game.shot.z : game.ball.z));
+  if (typeof HUD !== 'undefined') HUD.frame();             // flag distance, height to the hole, lie icon
   drawMap();
   updatePinLabel(); updateAimCursor(); updateActions(); $('speedo').classList.toggle('hidden', game.mode !== 'cart');
+  if (typeof renderMirror === 'function') renderMirror();   // golf cart rear-view mirror (first-person view)
   renderer.render(scene, camera);
   renderBallCam();
 }

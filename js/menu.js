@@ -24,6 +24,11 @@ const CONTROLS_EN = `
       <p><kbd>M</kbd> big map · <kbd>N</kbd> sound · <kbd>P</kbd> scenic view (no text, for screenshots)</p>
       <p><kbd>H</kbd> controls · <kbd>Esc</kbd> menu (save, restart hole, score card, settings)</p>
       <p><kbd>1</kbd>–<kbd>4</kbd> or click a player chip: switch player · hover a chip for statistics</p></div>
+    <div><h4>Touch screens</h4>
+      <p>turn on in Settings → Touch controls (on by default on tablets and phones)</p>
+      <p>walking: push the <b>ball in the circle</b> next to the map the way you want to go – to the rim to run · <b>drag</b> on the course to turn</p>
+      <p>golf cart: the same joystick – up = gas, down = brake / reverse, sideways = steer · drag to look around</p>
+      <p>tap the keys in the help bar at the bottom (<kbd>Space</kbd>, <kbd>E</kbd>, <kbd>G</kbd> …)</p></div>
   </div>`;
 const CONTROLS_DE = `
   <div class="ctl-grid">
@@ -47,6 +52,11 @@ const CONTROLS_DE = `
       <p><kbd>M</kbd> grosse Karte · <kbd>N</kbd> Ton · <kbd>P</kbd> Panorama-Modus (ohne Text, für Screenshots)</p>
       <p><kbd>H</kbd> Steuerung · <kbd>Esc</kbd> Menü (speichern, Loch neu starten, Scorekarte, Einstellungen)</p>
       <p><kbd>1</kbd>–<kbd>4</kbd> oder Spieler-Chip anklicken: Spieler wechseln · Maus über einen Chip: Statistik</p></div>
+    <div><h4>Touchscreens</h4>
+      <p>einschalten unter Einstellungen → Touch-Steuerung (auf Tablets und Handys automatisch an)</p>
+      <p>Gehen: den <b>Ball im Kreis</b> neben der Karte in die gewünschte Richtung schieben – bis zum Rand zum Rennen · auf dem Platz <b>ziehen</b> zum Drehen</p>
+      <p>Golfwagen: derselbe Joystick – nach oben = Gas, nach unten = Bremsen / Rückwärts, seitlich = Lenken · ziehen zum Umschauen</p>
+      <p>die Tasten in der Hilfeleiste unten antippen (<kbd>Leertaste</kbd>, <kbd>E</kbd>, <kbd>G</kbd> …)</p></div>
   </div>`;
 function controlsHTML() { return typeof I18N !== 'undefined' && I18N.lang === 'de' ? CONTROLS_DE : CONTROLS_EN; }
 
@@ -196,10 +206,10 @@ const menu = (() => {
   function progress(text, f) { show('loadWrap', true); $('loadText').textContent = text; $('loadBar').style.width = (f * 100).toFixed(0) + '%'; }
   async function teeOff() {
     if (!current || engineState === 'loading') return;
-    const settings = { tee: roster[0].tee, hole: +$('startHole').value, weather: $('weatherSel').value, wind: $('windSel').value,
+    const settings = { tee: roster[0].tee, hole: +$('startHole').value, weather: $('weatherSel').value, wind: $('windSel').value, teeTime: +$('todSel').value,
       players: roster.map(p => ({ name: (p.name || '').trim().toUpperCase() || 'P' + (roster.indexOf(p) + 1), color: p.color, sex: p.sex, cart: p.cart, tee: p.tee })) };
     saveRoster();
-    store.set('weather', settings.weather); store.set('wind', settings.wind);
+    store.set('weather', settings.weather); store.set('wind', settings.wind); store.set('teetime', settings.teeTime);
     startEngine(settings, '&go=1');
   }
   // start a round (or restore a saved game) – loads the 3D engine for the current course first if needed
@@ -213,8 +223,8 @@ const menu = (() => {
     pending = settings; engineState = 'loading'; engineCourse = current; teeOffLabel();
     const r = SWISSGOLF.registry.find(x => x.id === current);
     SWISSGOLF.current = current;
-    const files = r.files.map(f => r.dir + '/' + f).concat(['models/golfcart/cart_model.js', 'lib/three.min.js', 'js/people.js', 'js/trees3d.js', 'js/clubhouse.js', 'js/range.js', 'js/solids.js', 'js/wildlife.js', 'js/terrain.js', 'js/course.js', 'js/physics.js', 'js/main.js', 'js/sky.js',
-      'js/paths.js', 'js/vegetation.js', 'js/buildings.js', 'js/bunker.js', 'js/effects.js', 'js/greenread.js', 'js/players.js', 'js/cart.js', 'js/ui.js']);
+    const files = r.files.map(f => r.dir + '/' + f).concat(['models/golfcart/cart_model.js', 'lib/three.min.js', 'js/people.js', 'js/trees3d.js', 'js/clubhouse.js', 'js/range.js', 'js/solids.js', 'js/wildlife.js', 'js/terrain.js', 'js/course.js', 'js/physics.js', 'textures/grass_detail.js', 'js/main.js', 'js/sky.js',
+      'js/paths.js', 'js/vegetation.js', 'js/buildings.js', 'js/bunker.js', 'js/effects.js', 'js/greenread.js', 'js/players.js', 'js/cart.js', 'js/touch.js', 'js/hud.js', 'js/ui.js']);
     try {
       for (let i = 0; i < files.length; i++) { progress('Loading ' + files[i].split('/').pop() + '…', 0.3 * i / files.length); await loadScript(files[i]); }
       window.SWISSGOLF_BOOT();
@@ -316,11 +326,14 @@ const menu = (() => {
     ws.value = ws2.value = store.get('weather', 'fair');
     const setW = v => { ws.value = ws2.value = v; store.set('weather', v); if (typeof setWeather === 'function') setWeather(v); };
     ws.onchange = () => setW(ws.value); ws2.onchange = () => setW(ws2.value);
-    const tdS = $('todSel'), tdS2 = $('todSel2'), TOD_LABELS = { morning: 'Morning', midday: 'Midday', evening: 'Evening' };
-    for (const s of [tdS, tdS2]) for (const [k, l] of Object.entries(TOD_LABELS)) s.appendChild(el(`<option value="${k}">${l}</option>`));
-    tdS.value = tdS2.value = TOD_LABELS[store.get('tod', 'midday')] ? store.get('tod', 'midday') : 'midday';
-    const setTd = v => { tdS.value = tdS2.value = v; store.set('tod', v); if (typeof setTimeOfDay === 'function') setTimeOfDay(v); };
-    tdS.onchange = () => setTd(tdS.value); tdS2.onchange = () => setTd(tdS2.value);
+    // tee time (front page) / time of day (settings): 06:00–20:30 in 10-minute steps. The tee time sets the game clock,
+    // which then runs in real time during the round; the settings one moves the clock (also during a round).
+    const tdS = $('todSel'), tdS2 = $('todSel2'), hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    for (const s of [tdS, tdS2]) for (let m = 360; m <= 1230; m += 10) s.appendChild(el(`<option value="${m}">${hm(m)}</option>`));
+    const tt0 = (() => { const v = +store.get('teetime', NaN); if (isFinite(v)) return v; return { morning: 480, midday: 720, evening: 1140 }[store.get('tod', '')] || 600; })();
+    tdS.value = tdS2.value = String(Math.min(1230, Math.max(360, Math.round(tt0 / 10) * 10)));
+    tdS.onchange = () => { tdS2.value = tdS.value; store.set('teetime', tdS.value); if (typeof setTeeTime === 'function') setTeeTime(+tdS.value); };
+    tdS2.onchange = () => { if (typeof setClock === 'function' && engineState === 'ready') setClock(+tdS2.value); else { tdS.value = tdS2.value; store.set('teetime', tdS2.value); } };
     const wd = $('windSel'), wd2 = $('windSel2');
     for (const s of [wd, wd2]) for (const [k, l] of Object.entries(WIND_LABELS)) s.appendChild(el(`<option value="${k}">${l}</option>`));
     wd.value = wd2.value = store.get('wind', 'medium');
@@ -333,6 +346,7 @@ const menu = (() => {
     td.value = store.get('treeDist', '500'); tdv();
     td.oninput = () => { tdv(); store.set('treeDist', td.value); if (typeof setTreeDistance === 'function') setTreeDistance(+td.value); };
     $('shadowSel').value = store.get('shadows', '1'); $('shadowSel').onchange = () => { store.set('shadows', $('shadowSel').value); if (typeof setShadows === 'function') setShadows($('shadowSel').value !== '0'); };
+    $('touchSel').value = TOUCHCFG.mode(); $('touchSel').onchange = () => TOUCHCFG.set($('touchSel').value);
     const snd = () => { const m = store.get('muted', '0') === '1'; $('soundToggle').textContent = m ? 'Off' : 'On'; $('soundToggle').classList.toggle('off', m); };
     $('soundToggle').onclick = () => { const m = store.get('muted', '0') !== '1'; store.set('muted', m ? '1' : '0'); if (typeof sfx !== 'undefined') sfx.setMuted(m); snd(); };
     snd();

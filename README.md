@@ -32,7 +32,7 @@ water, paths and buildings come from OpenStreetMap.
 - **Rules of Golf**: penalty areas (Rule 17) with back-on-the-line, lateral and stroke-and-distance relief, out of
   bounds (Rule 18.2 / Model Local Rule E-5), honour on the tee, score card with statistics (fairways, putts,
   penalties, longest drive). After a hole you walk or drive on to the next tee (or jump straight there).
-- **Golf carts**: drive to your ball with a speedometer, first or third person view, look around freely. Crash
+- **Golf carts**: drive to your ball with a speedometer, first or third person view (with a rear-view mirror when you sit inside), look around freely. Crash
   into trees, buildings or a bridge and the cart gets dented – too many crashes and it breaks down in a cloud of
   smoke. Drive into a pond and it sinks into the water (deep water floods it; you climb out and wade or swim back).
   Driving over tees and greens leaves tyre tracks for the rest of the round, and bunkers get deep ruts in the sand.
@@ -83,7 +83,12 @@ The help bar at the bottom of the screen shows the keys you need at every moment
 | **Game** | `N` sound · `P` scenic mode · `H` controls · `Esc` menu (save, restart the hole, settings, score card) |
 | **Players** | `1` – `4` or click a player chip to switch · hover a chip for statistics |
 
-Settings (in the menu, also during a round): sound, weather, wind, time of day, shadows, tall grass, and how far
+**Touch screens** (tablets and phones – on automatically there, or switch it in Settings → Touch controls): push the
+**ball in the circle** next to the map to walk (to the rim to run) and **drag** on the course to turn; in the cart the
+same joystick is gas, brake / reverse and steering, and dragging looks around. The keys in the help bar (`Space`, `E`,
+`R`, `G`, `V` …) can be tapped.
+
+Settings (in the menu, also during a round): sound, touch controls, weather, wind, time of day, shadows, tall grass, and how far
 detailed trees are drawn (150 m – 1 km). The language (EN / DE) is chosen at the top right of the start page.
 
 ## Project layout

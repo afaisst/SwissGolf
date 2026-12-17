@@ -96,6 +96,7 @@ function buildCartModel() {
   const ws = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 0.72), new THREE.MeshStandardMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, depthWrite: false }));
   ws.position.set(0, m.wsY || 1.25, m.wsZ || -0.66); ws.rotation.x = 0.06; ws.renderOrder = 2; g.add(ws);
   CART.windscreen = ws;
+  CART.mirror = addMirror(g, (m.wsY || 1.25) + 0.25, (m.wsZ || -0.66) + 0.05);
   const fw = m.wheels.filter(w => w.front), bw = m.wheels.filter(w => !w.front);
   CART.WHEELBASE = Math.abs(bw[0].c[2] - fw[0].c[2]);
   CART.TRACK = Math.abs(fw[1].c[0] - fw[0].c[0]);
@@ -199,6 +200,7 @@ function buildCartSimple() {
   // windshield
   const ws = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.95), new THREE.MeshStandardMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.18, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }));
   ws.position.set(0, 1.62, -0.66); ws.rotation.x = 0.08; g.add(ws);
+  CART.mirror = addMirror(g, 1.97, -0.6);
   // steering column + wheel (driver on the left)
   const col = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.43, 8), dark); col.position.set(-0.27, 1.11, -0.56); col.rotation.x = 0.72; g.add(col);
   const sw = new THREE.Group(); sw.position.set(-0.27, 1.27, -0.42); sw.rotation.x = 0.95; g.add(sw); // wheel faces the driver; it spins about its local Y axis
@@ -224,6 +226,44 @@ function buildCartSimple() {
     CART.wheels.push(w); if (front) CART.frontPivots.push(pivot);
   }
   CART.group = g;
+}
+
+// ---------- rear-view mirror ----------
+// A small mirror hangs from the roof above the windscreen. In the first-person view a second camera looks backwards
+// from the driver's head and paints its picture (flipped left / right, like a mirror) onto the glass.
+const MIRROR = { rt: null, cam: null, mat: null, cart: null, n: 0 };
+function addMirror(g, y, z) {
+  const m = new THREE.Group(); m.position.set(0, y, z);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.55 });
+  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 6), dark); stalk.position.y = 0.13; m.add(stalk);
+  const tilt = new THREE.Group(); tilt.rotation.set(0.14, -0.14, 0); m.add(tilt);     // turned a little down and towards the driver (left)
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.1, 0.035), dark); tilt.add(housing);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.082), new THREE.MeshBasicMaterial({ color: 0x7d8790 }));
+  glass.position.z = 0.0181; glass.userData.plain = glass.material; tilt.add(glass);
+  g.add(m); return glass;
+}
+function renderMirror() {
+  const c = CART;
+  if (!c || !c.mirror || !c.group || game.mode !== 'cart' || c.view !== 'first' || document.body.classList.contains('scenic')) return;
+  if (!MIRROR.rt) {
+    MIRROR.rt = new THREE.WebGLRenderTarget(448, 120);
+    MIRROR.cam = new THREE.PerspectiveCamera(22, 448 / 120, 1.0, 4000);   // near plane 1 m: no view of the back of one's own head
+    MIRROR.cam.layers.set(0); MIRROR.cam.layers.enable(1);                // the cheap trees, like the ball cam
+    const t = MIRROR.rt.texture; t.repeat.x = -1; t.offset.x = 1;         // mirrored left / right
+    MIRROR.mat = new THREE.MeshBasicMaterial({ map: t });
+  }
+  if (MIRROR.cart !== c) {                                                // the active player changed carts
+    if (MIRROR.cart && MIRROR.cart.mirror) MIRROR.cart.mirror.material = MIRROR.cart.mirror.userData.plain;
+    c.mirror.material = MIRROR.mat; MIRROR.cart = c;
+  }
+  if (MIRROR.n++ % 2) return;                                             // every other frame is plenty
+  const cam = MIRROR.cam;
+  c.group.updateMatrixWorld();
+  cam.position.set(c.SEAT.x * 0.5, c.SEAT.y + 0.12, c.SEAT.z).applyMatrix4(c.group.matrixWorld);
+  cam.quaternion.copy(c.group.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.04, Math.PI, 0, 'YXZ')));
+  const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(MIRROR.rt); renderer.render(scene, cam); renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate = auto;
 }
 
 function findCartPark(tee = 'white') {
@@ -334,11 +374,14 @@ const CART_CRASH = new Set(['tree', 'building', 'bridge', 'cart', 'edge']);
 
 function updateCart(dt) {
   const dead = CART.broken;                                   // a broken-down cart does not drive any more
-  const up = keys.ArrowUp && !dead, down = keys.ArrowDown && !dead, hand = keys.Space;
+  const stick = typeof TOUCH !== 'undefined' ? TOUCH.cart() : null;    // touch joystick: analog gas / brake and steering
+  const thr = dead ? 0 : clamp((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0) + (stick ? stick.thr : 0), -1, 1);
+  const hand = keys.Space;
   let v = CART.speed;
   const depth = cartWaterDepth(CART.x, CART.z);
-  if (up) v += (v < 0 ? 10 : 2.4 * (1 - Math.max(0, v) / CART.MAX_FWD * 0.6)) * dt;
-  else if (down) v -= (v > 0.1 ? 10 : 1.6) * dt;   // braking: twice as strong as before
+  // half throttle cruises at about half the top speed (the keys are full throttle)
+  if (thr > 0 && v < thr * CART.MAX_FWD + 0.05) v += (v < 0 ? 10 : 2.4 * (1 - Math.max(0, v) / CART.MAX_FWD * 0.6)) * Math.max(thr, v < 0 ? 1 : 0.35) * dt;
+  else if (thr < 0) v -= (v > 0.1 ? 10 : 1.6) * -thr * dt;   // braking: twice as strong as before
   else v -= Math.sign(v) * Math.min(Math.abs(v), 2.0 * dt);   // coasting slows the cart down quickly
   if (hand) v -= Math.sign(v) * Math.min(Math.abs(v), 14 * dt);
   v -= GRAV * Math.sin(CART.pitch) * 0.35 * dt; // hills slow you down / speed you up
@@ -347,7 +390,7 @@ function updateCart(dt) {
   if (Sw(CART.x, CART.z) === S_BUNKER) v = clamp(v * (1 - Math.min(0.5, dt * 1.2)), -1.2, 2.2);   // soft sand: wheels dig in
   if (dead) v -= Math.sign(v) * Math.min(Math.abs(v), 6 * dt);
   // steering (less lock at speed)
-  const target = ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * lerp(0.55, 0.28, clamp(Math.abs(v) / CART.MAX_FWD, 0, 1));
+  const target = clamp((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0) + (stick ? stick.steer : 0), -1, 1) * lerp(0.55, 0.28, clamp(Math.abs(v) / CART.MAX_FWD, 0, 1));
   CART.steer += clamp(target - CART.steer, -2.2 * dt, 2.2 * dt);
   const yaw = CART.yaw + v / CART.WHEELBASE * Math.tan(CART.steer) * dt;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
@@ -447,7 +490,7 @@ function enterCart() {
   if (document.pointerLockElement) document.exitPointerLock(); // cursor stays free: drag with the left button to look around
   golfer.root.visible = false;
   camSnap = true;
-  showMsg('Hop in!<small>Drive with the arrow keys · E to get out</small>', 2);
+  showMsg(typeof TOUCH !== 'undefined' && TOUCH.on() ? 'Hop in!<small>Drive with the joystick · tap E to get out</small>' : 'Hop in!<small>Drive with the arrow keys · E to get out</small>', 2);
   updateHUD();
 }
 

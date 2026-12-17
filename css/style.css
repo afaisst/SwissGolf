@@ -32,12 +32,90 @@ select option { color: #000 }
 #wind { position: static; text-align: center; width: 112px; font-size: 13px; padding: 8px }
 #wind .lbl { font-size: 11px; opacity: .7; text-transform: uppercase; letter-spacing: .06em }
 #windArrow { width: 56px; height: 56px; margin: 3px auto 1px; display: block }
+#clockBox { position: static; display: flex; align-items: center; justify-content: center; gap: 7px; width: 112px; box-sizing: border-box; padding: 5px 8px; font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: .02em }
+#clockIco { width: 24px; height: 24px; flex: none }
+#clockBox[data-phase=night] { background: rgba(12, 18, 40, .55) }
 
 #mapWrap { right: 14px; bottom: 14px; padding: 5px; cursor: pointer }
 #map { display: block; width: 130px; height: 195px; border-radius: 8px }
 #mapWrap.big #map { height: 80vh; width: 53.3vh }
 
-#bag { left: 14px; bottom: 14px; width: 230px; padding: 8px; font-size: 13px }
+#bag { position: absolute; left: 14px; bottom: 14px; font-size: 13px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; z-index: 4 }
+/* club button (swing mode) and the club picker it opens */
+#clubBtn { display: flex; align-items: center; gap: 10px; padding: 6px 16px 6px 6px; border-radius: 40px; border: 1px solid var(--line); background: var(--bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #fff; cursor: pointer; font: inherit; box-shadow: 0 4px 18px rgba(0, 0, 0, .3); text-align: left }
+#clubBtn:hover { background: rgba(255, 255, 255, .18) }
+.cb-ico { position: relative; width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #d9dde2); flex: none }
+.cb-ico svg { width: 46px; height: 46px; position: absolute; left: 2px; top: 4px }
+.cb-id { position: absolute; right: -6px; bottom: -4px; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 13px; background: #fff; color: #173c25; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .4) }
+.cb-txt { display: flex; flex-direction: column; line-height: 1.25 }
+.cb-txt b { font-size: 14px }
+.cb-txt span { font-size: 12px; opacity: .8 }
+.cb-txt i { color: var(--accent); font-style: normal }
+#clubPop { position: static; width: 312px; padding: 10px }
+#clubGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
+.ctile { position: relative; display: flex; flex-direction: column; align-items: center; padding: 4px 2px 5px; border-radius: 10px; border: 1px solid transparent; background: rgba(255, 255, 255, .06); color: #fff; cursor: pointer; font: inherit }
+.ctile:hover { background: rgba(255, 255, 255, .16) }
+.ctile svg { width: 40px; height: 40px; background: radial-gradient(circle at 40% 35%, #fff, #cfd4da); border-radius: 50% }
+.ctile b { font-size: 13px; margin-top: 3px }
+.ctile span { font-size: 11px; opacity: .75; font-variant-numeric: tabular-nums }
+.ctile i { position: absolute; top: 2px; right: 5px; color: var(--accent); font-style: normal; font-size: 12px }
+.ctile.rec { border-color: rgba(255, 210, 74, .6) }
+.ctile.sel { background: rgba(255, 210, 74, .92); color: #1d2a12 }
+.ctile.sel span { opacity: 1 }
+.ctile.sel i { color: #7a4a00 }
+/* hole card: flag distance, height to the hole, lie */
+#holeCard .hc-row.sm { display: none }        /* pin position and round score: hidden (still updated, the scorecard has them) */
+.hc-big { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0 6px }
+.hc-pin, .hc-elev { display: flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; white-space: nowrap }
+.hc-pin svg { width: 24px; height: 24px }
+.hc-pin b { font-size: 22px; font-weight: 800; color: #fff }
+.hc-elev svg { width: 16px; height: 16px; fill: #fff; transition: transform .2s }
+.hc-elev b { font-size: 16px; font-weight: 700 }
+.hc-elev[data-dir=down] svg { transform: rotate(180deg) }
+.hc-elev .ar-flat { display: none }
+.hc-elev[data-dir=flat] .ar-up { display: none }
+.hc-elev[data-dir=flat] .ar-flat { display: inline }
+.hc-elev[data-dir=flat] b { opacity: .7; font-weight: 600; font-size: 13px }
+.hc-lie { display: flex; align-items: center; gap: 10px; padding: 4px 0 6px; margin-bottom: 4px }
+#lieIco svg { width: 40px; height: 40px; display: block; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .4)) }
+.hc-lie b { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; line-height: 1.1 }
+/* mulligan button: shown for 5 s after the ball stops; the bar underneath runs down */
+#mullBtn { position: absolute; left: 50%; bottom: 130px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; padding: 9px 18px 12px 12px; overflow: hidden;
+  border-radius: 14px; border: 1.5px solid rgba(255, 255, 255, .8); background: linear-gradient(180deg, rgba(255, 216, 90, .97), rgba(240, 180, 30, .97)); color: #1d2a12; font: inherit; cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .4); animation: mullIn .25s ease-out }
+#mullBtn:hover { filter: brightness(1.06) }
+#mullBtn:active { transform: translateX(-50%) translateY(1px) }
+#mullBtn.hidden { display: none }
+.mu-ico { width: 32px; height: 32px; border-radius: 50%; background: #1d2a12; color: #ffd84a; font-size: 21px; font-weight: 900; display: flex; align-items: center; justify-content: center; line-height: 1 }
+.mu-txt { display: flex; flex-direction: column; text-align: left; line-height: 1.2 }
+.mu-txt b { font-size: 17px; font-weight: 900; letter-spacing: .03em }
+.mu-txt small { font-size: 11.5px; opacity: .8 }
+.mu-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--left, 1) * 100%); background: #1d2a12; opacity: .55 }
+@keyframes mullIn { from { opacity: 0; transform: translateX(-50%) translateY(10px) } to { opacity: 1; transform: translateX(-50%) } }
+body.scenic #mullBtn { display: none }
+/* analog clock popup */
+#clockBox { cursor: pointer }
+#clockBox:hover, #clockBox.open { background: rgba(255, 255, 255, .18) }
+#clockPop { top: 108px; right: 14px; width: 230px; padding: 12px; text-align: center; z-index: 6 }
+#dial { width: 200px; height: 200px; display: block; margin: 0 auto 6px; touch-action: none; cursor: grab; user-select: none }
+#dial .d-face { fill: rgba(255, 255, 255, .94); stroke: #173c25; stroke-width: 3 }
+#clockPop[data-phase=night] .d-face { fill: #1b2442; stroke: #8fa3d9 }
+#dial .d-ticks line { stroke: #173c25 }
+#clockPop[data-phase=night] .d-ticks line { stroke: #b9c6ec }
+#dial .d-nums text { font-size: 17px; font-weight: 700; fill: #173c25; text-anchor: middle; pointer-events: none }
+#clockPop[data-phase=night] .d-nums text { fill: #dfe6ff }
+#dial .d-hand line { stroke: #173c25; stroke-linecap: round }
+#clockPop[data-phase=night] .d-hand line { stroke: #dfe6ff }
+#dial .hh line { stroke-width: 7 }
+#dial .mh line { stroke-width: 4 }
+#dial .d-grip { fill: #ffd24a; stroke: #173c25; stroke-width: 2; cursor: grab; opacity: .95 }
+.cp-row { display: flex; align-items: center; justify-content: space-between; margin: 2px 4px 6px }
+#cpTime { font-size: 26px; font-variant-numeric: tabular-nums }
+.cp-ampm { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
+.cp-ampm button { background: none; border: 0; color: #fff; padding: 5px 10px; font: inherit; font-weight: 700; cursor: pointer; opacity: .6 }
+.cp-ampm button.on { background: var(--accent); color: #1d2a12; opacity: 1 }
+.cp-hint { font-size: 11px; opacity: .65; margin-bottom: 8px }
+#cpDone { width: 100%; padding: 8px; border-radius: 8px; border: 0; background: var(--accent); color: #1d2a12; font: inherit; font-weight: 800; cursor: pointer }
 .bag-head { font-weight: 700; padding: 2px 6px 6px; display: flex; justify-content: space-between; align-items: baseline }
 .bag-head span { font-weight: 400; font-size: 11px; opacity: .6 }
 #bagList { max-height: min(46vh, 380px); overflow-y: auto; scrollbar-width: thin }
@@ -53,10 +131,19 @@ select option { color: #000 }
 .club.sel .badge { color: #7a4a00 }
 .bag-foot { font-size: 11px; opacity: .65; padding: 6px 6px 0 }
 
-#shotPanel { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 340px; text-align: center; pointer-events: none;
-  background: radial-gradient(ellipse at 50% 70%, rgba(8, 20, 12, .62), rgba(8, 20, 12, 0) 72%); padding-top: 4px }
-#gauge { width: 320px; height: 170px; pointer-events: none; touch-action: none; display: block; margin: 0 auto -6px; overflow: visible; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)) }
-#gFill { transition: stroke .2s }
+/* strength gauge: a vertical bar on the left, between the hole card and the club button, SWING button underneath */
+#shotPanel { position: absolute; left: 14px; top: 222px; width: 112px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px 8px 10px; pointer-events: none; background: var(--bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 18px rgba(0, 0, 0, .3) }
+#shotPanel.hidden { display: none }
+#gauge { flex: none; width: 96px; height: clamp(150px, calc(100vh - 440px), 312px); pointer-events: none; touch-action: none; display: block; overflow: visible; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)) }
+#gFill { transition: fill .2s }
+#gPct { font-size: 22px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; pointer-events: none; line-height: 1 }
+#gSwing { pointer-events: auto; width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 0; border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, .75); background: linear-gradient(180deg, #f0483a, #c0221a 55%, #a51a13); color: #fff; font: inherit; font-size: 15px; font-weight: 900; letter-spacing: 2px; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .4); text-shadow: 0 1px 2px rgba(0, 0, 0, .35); transition: transform .08s, filter .15s, opacity .2s }
+#gSwing:hover { filter: brightness(1.1) }
+#gSwing:active { transform: translateY(1px); filter: brightness(.9) }
+#gSwing .sw-ball { width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 30%, #cfd3d8); box-shadow: 0 1px 2px rgba(0, 0, 0, .4) }
 .g-pct { font-size: 24px; font-weight: 800; fill: #fff }
 .g-club { font-size: 13px; font-weight: 700; fill: #fff }
 .g-small { font-size: 9px; fill: #fff; opacity: .85; font-weight: 700 }
@@ -253,7 +340,7 @@ table.sc th.pl u { display: inline-block; width: 7px; height: 7px; margin-left: 
 
 /* ---------- strength lever & SWING button ---------- */
 #gauge .g-hit { pointer-events: auto; cursor: pointer }
-#gBand { pointer-events: stroke !important; cursor: ew-resize }
+#gBand { pointer-events: all !important; cursor: ns-resize }
 #gLever { cursor: grab }
 #gLever.drag { cursor: grabbing }
 #gLever .lever-arrows path { fill: #fff; stroke: #1d2a12; stroke-width: 1.5; animation: leverBlink 1s ease-in-out infinite }
@@ -263,7 +350,7 @@ table.sc th.pl u { display: inline-block; width: 7px; height: 7px; margin-left: 
 #gSwing text { fill: #fff; font-size: 17px; font-weight: 900; letter-spacing: 1.5px; pointer-events: none }
 #gSwing:hover rect { fill: #ef3b2c }
 #gSwing:active rect { fill: #a81f15 }
-#gSwing.off { opacity: .35; pointer-events: none }
+#gSwing.off { opacity: .4; pointer-events: none }
 
 /* ---------- big action help at the bottom of the screen ---------- */
 #actionBar { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); display: none; gap: 14px; align-items: center; z-index: 4;
@@ -325,3 +412,32 @@ body.scenic #scenicExit { display: block }
 /* German "Golfwagen 1" needs a little more room in the player row */
 .pl-sex { justify-self: start }
 .pl-cart { min-width: 0; padding-right: 0 !important }
+
+/* ---------- touch controls (Settings → Touch controls) ---------- */
+#joystick { position: absolute; right: 168px; bottom: 18px; width: 136px; height: 136px; border-radius: 50%; z-index: 5; touch-action: none;
+  background: radial-gradient(circle, rgba(8, 20, 12, .25) 0, rgba(8, 20, 12, .55) 70%); border: 2px solid rgba(255, 255, 255, .45);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .4), inset 0 0 0 10px rgba(255, 255, 255, .06); backdrop-filter: blur(4px); -webkit-user-select: none; -webkit-touch-callout: none }
+#joystick::before { content: ''; position: absolute; inset: 30%; border-radius: 50%; border: 1px dashed rgba(255, 255, 255, .3) }
+#joystick.hidden { display: none }
+#joystick.active { border-color: rgba(255, 255, 255, .8) }
+#joyKnob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  background: radial-gradient(circle at 35% 30%, #fff 0, #f1f1f1 35%, #bdbdbd 100%); box-shadow: 0 3px 8px rgba(0, 0, 0, .5);
+  /* golf-ball dimples */
+  background-image: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .9) 0, rgba(255, 255, 255, 0) 45%), radial-gradient(rgba(0, 0, 0, .13) 1.2px, transparent 1.6px), radial-gradient(circle at 50% 50%, #f6f6f6 0, #c9c9c9 100%);
+  background-size: 100% 100%, 7px 7px, 100% 100%; background-position: 0 0, 1px 2px, 0 0 }
+#joystick.active #joyKnob { box-shadow: 0 0 0 4px rgba(255, 210, 74, .55), 0 3px 8px rgba(0, 0, 0, .5) }
+body.touch #actionBar.on { bottom: 170px }
+body.touch #actionBar.compact { bottom: 170px; margin-left: 0 }
+body.touch #actionBar.raised { bottom: auto }
+body.touch #actionBar .act[data-key] { pointer-events: auto; cursor: pointer; padding: 6px 14px 6px 8px; border-radius: 12px; background: rgba(255, 210, 74, .18); border: 1px solid rgba(255, 210, 74, .6) }
+body.touch #actionBar .act[data-key] + .act { border-left: none; padding-left: 10px }
+body.touch #actionBar .act[data-key].press { background: rgba(255, 210, 74, .55) }
+.stick-ico { position: relative; display: inline-block; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #fff; background: rgba(255, 255, 255, .12) }
+.stick-ico i { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: #fff; animation: stickMove 2s ease-in-out infinite }
+@keyframes stickMove { 0%, 100% { transform: translate(0, 0) } 25% { transform: translate(0, -8px) } 50% { transform: translate(7px, -5px) } 75% { transform: translate(-7px, -5px) } }
+.swipe-ico { display: inline-block; font-size: 28px; animation: mouseSlide 1.6s ease-in-out infinite }
+#actionBar.compact .stick-ico { width: 30px; height: 30px } #actionBar.compact .stick-ico i { width: 12px; height: 12px; margin: -6px }
+@media (max-width: 760px), (max-height: 520px) {
+  #joystick { width: 112px; height: 112px; right: 150px; bottom: 14px } #joyKnob { width: 44px; height: 44px }
+  body.touch #actionBar.on, body.touch #actionBar.compact { bottom: 140px; font-size: 16px; padding: 8px 12px } body.touch #actionBar.raised { bottom: auto }
+}

@@ -68,11 +68,34 @@ function decodeOSM() {
   return out;
 }
 
+// Chaikin corner cutting on a closed outline: every pass replaces each corner by two points a quarter along its edges,
+// so straight OSM segments get rounded ends and the shape becomes smooth (n passes ≈ 2^n points per corner)
+function smoothOutline(pts, n) {
+  const closed = pts.length > 3 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.01;
+  if (!closed || n <= 0) return pts;
+  let P = pts.slice(0, -1);
+  for (let k = 0; k < n; k++) {
+    const Q = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const c = L > 24 ? 6 / L : 0.25;                                    // long straight edges: round only the last ~6 m
+      Q.push([a[0] + (b[0] - a[0]) * c, a[1] + (b[1] - a[1]) * c], [a[0] + (b[0] - a[0]) * (1 - c), a[1] + (b[1] - a[1]) * (1 - c)]);
+    }
+    P = Q;
+  }
+  // keep the point count small (the distance fields and physics loop over the outline): drop points < 0.6 m apart
+  const R = [P[0]];
+  for (let i = 1; i < P.length; i++) { const q = R[R.length - 1]; if (Math.hypot(P[i][0] - q[0], P[i][1] - q[1]) >= 0.6) R.push(P[i]); }
+  R.push(R[0].slice());
+  return R;
+}
+const SMOOTH_PASSES = { green: 4, bunker: 4, fairway: 4, tee: 2 };
 function loadFeatures(raw) {
   for (const k in FEAT) FEAT[k].length = 0;
   for (const { t, lines } of raw) for (const L of lines) {
-    const pts = L.map(([E, N]) => lv95ToHole(E, N));
+    let pts = L.map(([E, N]) => lv95ToHole(E, N));
     if (pts.length < 2) continue;
+    if (SMOOTH_PASSES[t.g] && t.l !== 'golf_course') pts = smoothOutline(pts, SMOOTH_PASSES[t.g]);
     if (t.g === 'hole') { FEAT.holeLines.push(pts); continue; }
     const f = { t, pts, bb: bbox(pts) };
     if (t.rw) { FEAT.rails.push(f); continue; }                     // railway (track centre line)

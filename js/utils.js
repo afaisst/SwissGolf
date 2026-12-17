@@ -47,3 +47,21 @@ function blobDist(x, s, b) {
   const e = Math.hypot(u / b.rx, v / b.rs);
   return (e / k - 1) * Math.min(b.rx, b.rs);
 }
+
+/* =====================================================================
+   Touch controls setting: 'auto' (default: on for tablets and phones), 'on' or 'off'
+   ===================================================================== */
+const TOUCHCFG = {
+  // a touch screen without a mouse / trackpad as the main pointer – iPads report themselves as a Mac, so also look at touch points
+  detect() {
+    const mq = q => typeof matchMedia === 'function' && matchMedia(q).matches;
+    const tp = navigator.maxTouchPoints || 0;
+    if (mq('(pointer: coarse)') && tp > 0) return true;
+    if (/iPad|iPhone|iPod|Android|Mobile/i.test(navigator.userAgent)) return true;
+    return /Macintosh/.test(navigator.userAgent) && tp > 1;          // iPadOS "desktop" Safari
+  },
+  mode() { try { const v = localStorage.getItem('swissgolf.touch'); return v === 'on' || v === 'off' ? v : 'auto'; } catch (e) { return 'auto'; } },
+  on() { const m = TOUCHCFG.mode(); return m === 'on' || (m === 'auto' && TOUCHCFG.detect()); },
+  set(m) { try { localStorage.setItem('swissgolf.touch', m); } catch (e) { } TOUCHCFG.apply(); },
+  apply() { document.body && document.body.classList.toggle('touch', TOUCHCFG.on()); dispatchEvent(new Event('touchcfg')); },
+};

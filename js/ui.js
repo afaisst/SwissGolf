@@ -53,6 +53,8 @@ const ui = (() => {
     if (st.weather) setWeather(st.weather);
     if (st.wind) setWindLevel(st.wind);
     const sv = st.restore;
+    // game clock: the tee time for a new round, the saved time for a saved game – then it runs in real time
+    if (sv ? sv.clock != null : st.teeTime != null) setClock(sv ? sv.clock : st.teeTime);
     // players and carts (old single-player saves become one player)
     const defs = (sv ? (sv.players || [{ name: 'Player', color: 'red', sex: 'm' }]) : st.players || []).map(d => Object.assign({}, d, { tee: d.tee || (sv && sv.tee) || undefined }));
     setupPlayers(defs, sv ? (sv.nCarts || 1) : st.carts);
@@ -79,7 +81,7 @@ const ui = (() => {
       v: 2, course: SWISSGOLF.current, date: Date.now(), tee: game.tee, hole: COURSE.number, cur: CUR, players, nCarts: CARTS.length,
       carts: CARTS.map(c => ({ x: r2(c.x), z: r2(c.z), yaw: c.yaw })),
       scores: players[0].scores, strokes: players[CUR].strokes,       // (for the load card)
-      weather: WEATHER.preset, windLevel: WEATHER.wind, wind: { x: r2(wind.base.x), z: r2(wind.base.z) },
+      weather: WEATHER.preset, windLevel: WEATHER.wind, clock: Math.round(WEATHER.clock * 10) / 10, wind: { x: r2(wind.base.x), z: r2(wind.base.z) },
     };
     const ok = menu.writeSave(data);
     togglePause(false);
@@ -257,23 +259,17 @@ const ui = (() => {
 
   /* ---------- bag ---------- */
   function buildBag(lie) {
-    const rec = game.recClub, list = $('bagList');
+    const rec = game.recClub;
     const sig = [lie, rec, game.club, bagOpen].join();
     if (sig === lastBag) return; lastBag = sig;
-    list.innerHTML = '';
-    CLUBS.forEach((c, i) => {
-      const carry = c.putter ? '' : fmt(CARRY[i] * SURF[lie].spd);
-      const row = el(`<div class="club ${i === game.club ? 'sel' : ''} ${i === rec ? 'rec' : ''}"><span class="cid">${c.id}</span><span class="cname">${c.name}</span><span class="ccarry">${carry}</span>${i === rec ? '<span class="badge">★</span>' : ''}</div>`);
-      row.onclick = ev => { ev.stopPropagation(); selectClub(i); };
-      list.appendChild(row);
-    });
-    const sel = list.children[game.club]; if (sel) sel.scrollIntoView({ block: 'nearest' });
+    // club button (bottom left) + a picker with club icons (hud.js)
+    HUD.renderBag(rec, game.club, bagOpen, i => CLUBS[i].putter ? '' : fmt(CARRY[i] * SURF[lie].spd));
   }
-  function toggleBag() { bagOpen = !bagOpen; $('bag').classList.toggle('open', bagOpen); if (bagOpen && document.pointerLockElement) document.exitPointerLock(); lastBag = ''; }
-  function closeBag() { if (bagOpen) { bagOpen = false; $('bag').classList.remove('open'); lastBag = ''; } }
+  function toggleBag() { bagOpen = !bagOpen; $('bag').classList.toggle('open', bagOpen); if (bagOpen && document.pointerLockElement) document.exitPointerLock(); lastBag = ''; update(); }
+  function closeBag() { if (bagOpen) { bagOpen = false; $('bag').classList.remove('open'); lastBag = ''; if (game.mode !== 'intro') update(); } }
 
   /* ---------- power gauge ---------- */
-  const ARC_R = 78, ARC_LEN = Math.PI * ARC_R;
+  const ARC_R = 78, ARC_LEN = Math.PI * ARC_R, BAR_Y0 = 246, BAR_H = 232;
   function arcPoint(f, r = ARC_R) { const a = Math.PI * (1 - f); return [100 + Math.cos(a) * r, 96 - Math.sin(a) * r]; }
   function recommendedPower(lie) {
     const b = game.ball, d = distToPin(b.x, b.z), c = CLUBS[game.club];
@@ -289,26 +285,25 @@ const ui = (() => {
   }
   function gauge(full, lie) {
     const c = CLUBS[game.club], p = game.power, charging = game.mode === 'charge' || game.mode === 'down';
-    $('gFill').style.strokeDasharray = `${ARC_LEN * p} ${ARC_LEN}`;
-    $('gFill').style.stroke = p > 0.92 ? '#ff5a4a' : p > 0.75 ? '#ffd24a' : '#7be07b';
-    const rp = recommendedPower(lie), [tx, ty] = arcPoint(rp, ARC_R + 14), [ix, iy] = arcPoint(rp, ARC_R - 14);
-    $('gTarget').setAttribute('x1', ix); $('gTarget').setAttribute('y1', iy); $('gTarget').setAttribute('x2', tx); $('gTarget').setAttribute('y2', ty);
+    // vertical bar: 0 % at the bottom (y = BAR_Y0), 100 % at the top
+    $('gFill').setAttribute('y', (BAR_Y0 - BAR_H * p).toFixed(1)); $('gFill').setAttribute('height', (BAR_H * p).toFixed(1));
+    $('gFill').style.fill = p > 0.92 ? '#ff5a4a' : p > 0.75 ? '#ffd24a' : '#7be07b';
+    const ty = (BAR_Y0 - BAR_H * recommendedPower(lie)).toFixed(1);
+    $('gTarget').setAttribute('y1', ty); $('gTarget').setAttribute('y2', ty);
 
     $('gPct').textContent = Math.round(p * 100) + '%';
-    { const [lx, ly] = arcPoint(p), a = Math.PI * (1 - p), deg = Math.atan2(Math.cos(a), Math.sin(a)) * 180 / Math.PI;
-      $('gLever').setAttribute('transform', `translate(${lx.toFixed(1)} ${ly.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+    { $('gLever').setAttribute('transform', `translate(40 ${(BAR_Y0 - BAR_H * p).toFixed(1)})`);
       $('gLever').classList.toggle('used', !!game.leverUsed); $('gSwing').classList.toggle('off', game.mode !== 'aim' || p < 0.02); }
   }
 
-  /* ---------- strength lever (drag along the half circle) and the SWING button ---------- */
+  /* ---------- strength lever (drag up and down the bar) and the SWING button ---------- */
   (function initGauge() {
     const svg = $('gauge'); if (!svg) return;
     let drag = null;
     const setFrom = e => {
       const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
       const q = pt.matrixTransform(svg.getScreenCTM().inverse());
-      let a = Math.atan2(96 - q.y, q.x - 100); if (a < 0) a = q.x < 100 ? Math.PI : 0;     // below the arc: snap to the ends
-      game.power = clamp(1 - a / Math.PI, 0, 1); game.leverUsed = true;
+      game.power = clamp((BAR_Y0 - q.y) / BAR_H, 0, 1); game.leverUsed = true;          // up = stronger
     };
     const down = e => {
       if (game.mode !== 'aim') return; e.preventDefault(); e.stopPropagation();
@@ -331,17 +326,22 @@ const ui = (() => {
     if (k === 'ARROWS') return ARROWS;
     if (k === 'DRAG') return `<span class="drag-wrap">◀${MOUSE()}▶</span>`;
     if (k === 'CLICK') return MOUSE('click');
+    if (k === 'STICK') return '<span class="stick-ico"><i></i></span>';
+    if (k === 'SWIPE') return '<span class="swipe-ico">☝</span>';
     if (!k) return '';
     return k.split('+').map(x => `<kbd class="k ${x.length > 2 ? 'wide' : ''}">${x}</kbd>`).join(' ');
   }
   let lastAct = '';
   function actions(items, raised = false, compact = false) {
     const bar = $('actionBar'); if (!bar) return;
+    const touch = typeof TOUCH !== 'undefined' && TOUCH.on();
+    if (touch) items = TOUCH.mapItems(items);
     const sig = raised + '' + compact + JSON.stringify(items || []);
     if (sig === lastAct) return; lastAct = sig;
     if (!items || !items.length) { bar.className = ''; bar.innerHTML = ''; return; }
     bar.className = 'on' + (raised ? ' raised' : '') + (compact ? ' compact' : '');
-    bar.innerHTML = items.map(([k, t]) => `<div class="act ${k ? '' : 'info'}">${keyIcon(k)}<span>${t}</span></div>`).join('');
+    const code = k => touch && TOUCH.tapCode(k);
+    bar.innerHTML = items.map(([k, t]) => `<div class="act ${k ? '' : 'info'}"${code(k) ? ` data-key="${code(k)}"` : ''}>${keyIcon(k)}<span>${t}</span></div>`).join('');
   }
 
   /* ---------- HUD ---------- */

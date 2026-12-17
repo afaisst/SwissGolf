@@ -29,23 +29,104 @@ function makeDuck(male) {
   g.userData.head = h;
   return g;
 }
+// goose legs: hip → shank (tibia) → hock (the joint that points backwards) → tarsus → webbed foot
+const GOOSE_LEG = { hip: 0.31, l1: 0.105, l2: 0.12, ank: 0.013, drop: 0.1 };   // drop: the body sits low on short legs
+function gooseLegGeo() {
+  if (!_wg.gleg) { _wg.gleg = new THREE.CylinderGeometry(1, 0.75, 1, 6); _wg.gleg.translate(0, -0.5, 0); }   // unit bone hanging down from its joint
+  return _wg.gleg;
+}
+function gooseFootGeo() {
+  if (_wg.gfoot) return _wg.gfoot;
+  // three front toes joined by a web whose edge curves back between the toes
+  const toes = [[-0.6, 0.085], [0, 0.1], [0.6, 0.085]], P = [[-0.012, -0.014]];
+  toes.forEach(([a, l], i) => {
+    if (i) { const [a0, l0] = toes[i - 1], am = (a + a0) / 2, lm = 0.7 * (l + l0) / 2; P.push([Math.sin(am) * lm, Math.cos(am) * lm]); }
+    const tx = Math.sin(a) * l, ty = Math.cos(a) * l, px = Math.cos(a) * 0.006, py = -Math.sin(a) * 0.006;
+    P.push([tx - px, ty - py], [tx + Math.sin(a) * 0.004, ty + Math.cos(a) * 0.004], [tx + px, ty + py]);
+  });
+  P.push([0.012, -0.014]);
+  const sh = new THREE.Shape(); sh.moveTo(P[0][0], P[0][1]); for (const p of P.slice(1)) sh.lineTo(p[0], p[1]);
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.006, bevelEnabled: false });
+  geo.rotateX(Math.PI / 2); geo.translate(0, 0.006, 0);                                              // lies flat, toes forward (+z)
+  return (_wg.gfoot = geo);
+}
 function makeGoose() {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const brown = wildMat(0x7d6e5c), pale = wildMat(0xd9d0c0), black = wildMat(0x1c1b1a), white = wildMat(0xf4f2ee);
-  wpart(g, _wg.sphere, brown, 0, 0.42, 0, 0.16, 0.14, 0.3);
-  wpart(g, _wg.sphere, pale, 0, 0.36, 0.06, 0.13, 0.1, 0.2);                                       // pale breast
-  wpart(g, _wg.cone, black, 0, 0.44, -0.3, 0.07, 0.12, 0.05, -1.75);                                // tail
-  wpart(g, _wg.sphere, white, 0, 0.4, -0.24, 0.07, 0.05, 0.05);                                      // white under-tail
-  for (const s of [-1, 1]) wpart(g, _wg.cyl, black, s * 0.06, 0.15, 0.02, 0.012, 0.3, 0.012);        // legs
-  for (const s of [-1, 1]) wpart(g, _wg.sphere, black, s * 0.06, 0.01, 0.06, 0.035, 0.01, 0.05);     // feet
-  const neck = new THREE.Group(); neck.position.set(0, 0.46, 0.24); g.add(neck);
+  const skin = wildMat(0x232221, { roughness: 0.55 }), web = wildMat(0x232221, { roughness: 0.55, side: THREE.DoubleSide });
+  wpart(body, _wg.sphere, brown, 0, 0.42, 0, 0.16, 0.14, 0.3);
+  wpart(body, _wg.sphere, pale, 0, 0.36, 0.06, 0.13, 0.1, 0.2);                                       // pale breast
+  wpart(body, _wg.cone, black, 0, 0.44, -0.3, 0.07, 0.12, 0.05, -1.75);                                // tail
+  wpart(body, _wg.sphere, white, 0, 0.4, -0.24, 0.07, 0.05, 0.05);                                      // white under-tail
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(s * 0.072, GOOSE_LEG.hip, 0.02); body.add(hip);
+    wpart(hip, _wg.sphere, brown, 0, -0.01, -0.005, 0.042, 0.06, 0.055);                               // feathered thigh, blends into the belly
+    const up = new THREE.Group(); hip.add(up);
+    wpart(up, gooseLegGeo(), skin, 0, -0.03, 0, 0.02, GOOSE_LEG.l1 - 0.03, 0.022);
+    const kn = new THREE.Group(); kn.position.y = -GOOSE_LEG.l1; up.add(kn);
+    wpart(kn, _wg.sphere, skin, 0, 0, 0, 0.016, 0.017, 0.018);                                         // hock
+    wpart(kn, gooseLegGeo(), skin, 0, 0, 0, 0.013, GOOSE_LEG.l2, 0.014);                               // tarsus
+    const an = new THREE.Group(); an.position.y = -GOOSE_LEG.l2; kn.add(an);
+    const foot = new THREE.Group(); foot.position.y = -GOOSE_LEG.ank; an.add(foot);
+    const fm = new THREE.Mesh(gooseFootGeo(), web); fm.castShadow = true; foot.add(fm);
+    for (const [a, l] of [[-0.6, 0.085], [0, 0.1], [0.6, 0.085]]) {                                     // toe ridges on top of the web
+      const t = wpart(foot, _wg.cyl, skin, Math.sin(a) * l * 0.5, 0.008, Math.cos(a) * l * 0.5, 0.006, l, 0.005);
+      t.rotation.order = 'YXZ'; t.rotation.set(Math.PI / 2, a, 0);
+    }
+    legs.push({ s, hip, up, kn, an, foot });
+  }
+  const neck = new THREE.Group(); neck.position.set(0, 0.46, 0.24); body.add(neck);
   const n = new THREE.Mesh(_wg.cyl, black); n.scale.set(0.028, 0.38, 0.028); n.position.y = 0.19; n.castShadow = true; neck.add(n);
   const head = new THREE.Group(); head.position.set(0, 0.4, 0.02); neck.add(head);
   wpart(head, _wg.sphere, black, 0, 0, 0.02, 0.04, 0.042, 0.065);
   for (const s of [-1, 1]) wpart(head, _wg.sphere, white, s * 0.03, -0.01, 0.0, 0.012, 0.03, 0.035);   // white chinstrap
   wpart(head, _wg.cone, black, 0, -0.005, 0.1, 0.018, 0.06, 0.016, Math.PI / 2);                       // bill
-  g.userData.neck = neck;
+  g.userData.neck = neck; g.userData.body = body; g.userData.legs = legs;
+  gooseGait({ g, x: 0, s: 0 }, 0);
   return g;
+}
+// two-bone leg: point the shank/tarsus chain at a foot target (dz forward, dy down, in the hip's frame), hock bending backwards
+function poseGooseLeg(L, dz, dy, pitch, fold) {
+  const l1 = GOOSE_LEG.l1, l2 = GOOSE_LEG.l2, D = Math.min(l1 + l2 - 1e-3, Math.max(0.06, Math.hypot(dz, dy)));
+  const phi = Math.atan2(-dz, -dy);
+  const a = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + D * D - l2 * l2) / (2 * l1 * D))));
+  const b = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - D * D) / (2 * l1 * l2))));
+  const t1 = phi + a, t2 = b - Math.PI;
+  L.up.rotation.x = t1; L.kn.rotation.x = t2; L.an.rotation.x = -(t1 + t2) + pitch;
+  L.foot.scale.x = 1 - fold;
+}
+// walking gait, driven by how far the goose actually moved: one foot planted while the other swings forward,
+// the body rolling over the standing leg (the waddle), bobbing a little, the head nodding with each step
+const _gv = new THREE.Vector3(), _gm = new THREE.Matrix4();
+function gooseGait(q, dt) {
+  const ud = q.g.userData, body = ud.body; if (!ud.legs) return;
+  let d = q.lx === undefined ? 0 : Math.hypot(q.x - q.lx, q.s - q.ls); q.lx = q.x; q.ls = q.s;
+  if (d > 1) d = 0;
+  q.v = lerp(q.v || 0, dt > 0 ? Math.min(3, d / dt) : 0, Math.min(1, dt * 8));
+  const v = q.v, w = Math.min(1, v / 0.12), run = Math.min(1, v / 1.8);
+  const stride = Math.min(0.2, 0.1 + 0.06 * v), duty = 0.62 - 0.17 * run;
+  q.gp = ((q.gp || 0) + (v > 0.02 ? v / stride * dt : 0)) % 1;
+  const ph = 2 * Math.PI * (q.gp - duty / 2), roll = w * (0.085 - 0.035 * run) * Math.sin(ph + Math.PI / 2);
+  body.position.set(-w * 0.012 * Math.sin(ph + Math.PI / 2), -GOOSE_LEG.drop + w * (0.006 * Math.cos(2 * ph) - 0.015 * run), w * 0.02 * run);
+  body.rotation.set(w * 0.12 * run, 0, roll);                                                          // leans forward when running
+  body.updateMatrix(); _gm.copy(body.matrix).invert();
+  const lift = 0.03 + 0.02 * run;
+  for (const L of ud.legs) {
+    const p = (q.gp + (L.s > 0 ? 0.5 : 0)) % 1;
+    let z, y = 0, pitch = 0, fold = 0;
+    if (p < duty) z = stride * (0.5 - p / duty);                                                       // planted: slides back under the body
+    else {
+      const u = (p - duty) / (1 - duty), e = u * u * (3 - 2 * u), sw = Math.sin(Math.PI * u);
+      z = stride * (e - 0.5); y = lift * sw; pitch = 0.55 * sw; fold = 0.4 * sw;                       // swing: lifted, toes droop, web folds
+    }
+    _gv.set(L.s * 0.08, GOOSE_LEG.ank + w * y, 0.03 + w * z).applyMatrix4(_gm);
+    const dx = _gv.x - L.hip.position.x, dy = _gv.y - L.hip.position.y, dz = _gv.z - L.hip.position.z;
+    const tz = Math.atan2(dx, -dy); L.hip.rotation.z = tz;
+    poseGooseLeg(L, dz, -Math.hypot(dx, dy), w * pitch - body.rotation.x, w * fold);
+    L.foot.rotation.z = -(roll + tz);
+  }
+  if (dt > 0) ud.neck.rotation.x += w * 0.06 * Math.sin(2 * ph);
 }
 function makeBird(span, hex) {
   const g = new THREE.Group(), m = wildMat(hex, { side: THREE.DoubleSide });
@@ -124,7 +205,7 @@ function buildWildlife() {
       let x = gx, s = gs;
       for (let t = 0; t < 12; t++) { const a = r() * 6.28, d = 1 + r() * 5, xx = gx + Math.cos(a) * d, ss = gs + Math.sin(a) * d; if (gooseGround(xx, ss)) { x = xx; s = ss; break; } }
       const g = makeGoose(); g.position.set(x, heightAt(x, s), -s); g.rotation.y = r() * 6.28; scene.add(g);
-      WILD.geese.push({ g, grp, x, s, yaw: g.rotation.y, tx: x, ts: s, state: 'graze', timer: r() * 5, ph: r() * 6, neck: 2.4 });
+      WILD.geese.push({ g, grp, x, s, yaw: g.rotation.y, tx: x, ts: s, state: 'graze', timer: r() * 5, ph: r() * 6, neck: 2.3 });
     }
   }
   // --- birds: flocks of small birds and two red kites ---
@@ -204,13 +285,13 @@ function updateWildlife(dt) {
         else if (q.timer <= 0.05) { q.state = 'graze'; q.timer = 3; }
         else { const v = 0.35 * dt; q.x += dx / L * v; q.s += ds / L * v; q.yaw = turnTo(q.yaw, Math.atan2(dx, -ds), Math.min(1, dt * 3)); }
         q.neck = lerp(q.neck, 0.5, Math.min(1, dt * 3));
-      } else if (q.state === 'graze') q.neck = lerp(q.neck, 2.45 + 0.12 * Math.max(0, Math.sin(t * 5 + q.ph)), Math.min(1, dt * 4));
+      } else if (q.state === 'graze') q.neck = lerp(q.neck, 2.3 + 0.12 * Math.max(0, Math.sin(t * 5 + q.ph)), Math.min(1, dt * 4));
       else q.neck = lerp(q.neck, 0.05, Math.min(1, dt * 3));
     }
-    const walking = q.state === 'walk' || q.state === 'flee';
-    q.g.position.set(q.x, heightAt(q.x, q.s) + (walking ? 0.015 * Math.abs(Math.sin(t * (q.state === 'flee' ? 9 : 5) + q.ph)) : 0), -q.s);
-    q.g.rotation.set(0, q.yaw, walking ? 0.05 * Math.sin(t * (q.state === 'flee' ? 9 : 5) + q.ph) : 0);
+    q.g.position.set(q.x, heightAt(q.x, q.s), -q.s);
+    q.g.rotation.set(0, q.yaw, 0);
     q.g.userData.neck.rotation.x = q.neck;
+    gooseGait(q, dt);
   }
   updateFeathers(dt);
   // flocks: a V of small birds on a big lazy loop, flapping with short glides
@@ -248,7 +329,7 @@ function gooseHit(st) {
     if (q.dead) continue;
     const dx = st.x - q.x, dz = st.z + q.s; if (dx * dx + dz * dz > 1) continue;
     const yaw = q.yaw, c = Math.cos(yaw), sn = Math.sin(yaw);
-    const lx = dx * c - dz * sn, lz = dx * sn + dz * c, ly = st.y - (heightAt(q.x, q.s) + 0.42);   // into the goose's own frame
+    const lx = dx * c - dz * sn, lz = dx * sn + dz * c, ly = st.y - (heightAt(q.x, q.s) + 0.32);   // into the goose's own frame
     const e = (lx / 0.19) ** 2 + (ly / 0.17) ** 2 + (lz / 0.33) ** 2;                              // body ellipsoid + ball
     if (e > 1) continue;
     q.dead = true; q.fall = 0; q.fallDir = (lx >= 0 ? -1 : 1);                                    // topples away from the ball

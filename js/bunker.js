@@ -1,8 +1,8 @@
 // SwissGolf – bunker details: footprints in the sand, ball pitch marks, splash marks and rakes
 'use strict';
 
-const SAND = { prints: null, pits: null, blasts: null, raked: null, n: { prints: 0, pits: 0, blasts: 0, raked: 0 }, lastStep: 0, foot: 0, rakes: [] };
-const SAND_MAX = { prints: 700, pits: 60, blasts: 40, raked: 400 };
+const SAND = { prints: null, pits: null, blasts: null, raked: null, spill: null, piles: null, n: { prints: 0, pits: 0, blasts: 0, raked: 0, spill: 0, piles: 0 }, lastStep: 0, foot: 0, rakes: [] };
+const SAND_MAX = { prints: 700, pits: 60, blasts: 40, raked: 400, spill: 500, piles: 200 };
 
 // ---- decal textures (drawn once on a canvas) ----
 function sandTexture(w, h, draw) {
@@ -64,7 +64,26 @@ function addSandDecal(kind, x, z, yaw, scale = 1, mirror = false) {
   _sdM.compose(new THREE.Vector3(x, Hw(x, z) + 0.012, z), _sdQ, _sdS);
   im.setMatrixAt(i, _sdM); im.count = Math.min(SAND.n[kind], SAND_MAX[kind]); im.instanceMatrix.needsUpdate = true;
 }
-function clearSandMarks() { for (const k of ['prints', 'pits', 'blasts', 'raked']) { SAND.n[k] = 0; if (SAND[k]) SAND[k].count = 0; } }
+// scattered sand: a cloud of fine grains and a few clumps, denser in the middle
+function spillTexture() {
+  return sandTexture(128, 128, (g, w, h) => {
+    for (let i = 0; i < 700; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 58 * (0.55 + 0.45 * Math.random()), x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r;
+      const v = 150 + Math.random() * 45, al = (1 - r / 64) * (0.45 + 0.4 * Math.random());
+      g.fillStyle = `rgba(${v + 22},${v + 4},${v - 38},${al})`; g.beginPath(); g.arc(x, y, 0.7 + Math.random() * (r < 30 ? 2.2 : 1.2), 0, Math.PI * 2); g.fill();
+    }
+  });
+}
+// a small heap of thrown sand: light top, a soft shadow on one side
+function pileTexture() {
+  return sandTexture(64, 64, (g) => {
+    let gr = g.createRadialGradient(36, 37, 2, 34, 34, 30); gr.addColorStop(0, 'rgba(150,128,92,0.5)'); gr.addColorStop(1, 'rgba(150,128,92,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    gr = g.createRadialGradient(28, 28, 1, 30, 30, 22); gr.addColorStop(0, 'rgba(236,224,192,0.55)'); gr.addColorStop(0.6, 'rgba(226,212,176,0.35)'); gr.addColorStop(1, 'rgba(220,204,166,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  });
+}
+function clearSandMarks() { for (const k of ['prints', 'pits', 'blasts', 'raked', 'spill', 'piles']) { SAND.n[k] = 0; if (SAND[k]) SAND[k].count = 0; } }
 
 // footprints while walking: one print per footfall (every half gait cycle)
 function sandFootsteps(run) {
@@ -144,6 +163,8 @@ function buildBunkers() {
   SAND.pits = decalMesh(pitTexture(), 0.14, 0.14, SAND_MAX.pits);
   SAND.blasts = decalMesh(blastTexture(), 0.6, 0.4, SAND_MAX.blasts);
   SAND.raked = decalMesh(rakedTexture(), 0.56, 0.8, SAND_MAX.raked);
+  SAND.spill = decalMesh(spillTexture(), 0.5, 0.5, SAND_MAX.spill);      // sand thrown out of a bunker onto the grass
+  SAND.piles = decalMesh(pileTexture(), 0.3, 0.3, SAND_MAX.piles);      // ... or into the bunker: little heaps
   buildRakes();
 }
 
@@ -251,7 +272,7 @@ function updateRake(dt) {
 const _smM = new THREE.Matrix4(), _smP = new THREE.Vector3(), _smZ = new THREE.Matrix4().makeScale(0, 0, 0);
 function smoothSand(x, z, r) {
   if (Sw(x, z) !== S_BUNKER && bunkerDist(x, -z) > 0.6) return;
-  const lists = [SAND.prints, SAND.pits, SAND.blasts, typeof SAND_TRACKS !== 'undefined' ? SAND_TRACKS : null];
+  const lists = [SAND.prints, SAND.pits, SAND.blasts, SAND.piles, typeof SAND_TRACKS !== 'undefined' ? SAND_TRACKS : null];
   for (const im of lists) {
     if (!im || !im.count) continue;
     let changed = false;

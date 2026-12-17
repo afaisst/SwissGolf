@@ -17,8 +17,11 @@
       <div><div class="hc-par" id="hcPar">Par 4</div><div class="hc-len" id="hcLen"></div></div>
     </div>
     <div class="hc-row"><span>Stroke</span><b id="stroke">1</b></div>
-    <div class="hc-row"><span>To pin</span><b id="toPin">–</b></div>
-    <div class="hc-row"><span>Lie</span><b id="lie">Tee</b></div>
+    <div class="hc-big">
+      <div class="hc-pin" title="Distance to the flag"><svg viewBox="0 0 24 24"><path d="M6 2v20" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M7 3l12 4.5L7 12z" fill="#ff4a3a"/><ellipse cx="6" cy="22" rx="4" ry="1.2" fill="#fff" opacity=".5"/></svg><b id="toPin">–</b></div>
+      <div class="hc-elev" id="hcElev" data-dir="flat"><svg viewBox="0 0 24 24"><path class="ar-up" d="M12 3l8 10h-5v8h-6v-8H4z"/><path class="ar-flat" d="M3 10h18v4H3z"/></svg><b id="elevTxt">level</b></div>
+    </div>
+    <div class="hc-lie"><span id="lieIco"></span><b id="lie">Tee</b></div>
     <div class="hc-row sm"><span>Pin</span><b id="pinInfo"></b></div>
     <div class="hc-row sm"><span>Round</span><b id="roundScore">–</b></div>
   </div>
@@ -32,6 +35,7 @@
       <button id="btnSound" title="Sound (N)"></button>
       <button id="btnMenu" title="Menu (Esc)"></button>
     </div>
+    <div id="clockBox" class="panel" title="Time of day – the clock runs in real time from your tee time"><svg id="clockIco" viewBox="0 0 32 32"></svg><b id="clockTime">10:00</b></div>
     <div id="wind" class="panel">
       <div class="lbl">Wind</div>
       <svg id="windArrow" viewBox="-30 -30 60 60"><circle r="27" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2"/>
@@ -41,34 +45,40 @@
     </div>
   </div>
 
+  <div id="clockPop" class="panel hidden"></div>
+  <button id="mullBtn" class="hidden" title="Replay this shot without penalty"><span class="mu-ico">↺</span><span class="mu-txt"><b>Mulligan</b><small>replay this shot · no penalty</small></span><i class="mu-bar"></i></button>
   <div id="mapWrap" class="panel" title="Click or press M to enlarge"><button id="mapExpand" title="Enlarge / shrink the map (M)"></button><canvas id="map" width="220" height="330"></canvas></div>
 
-  <div id="bag" class="panel hidden">
-    <div class="bag-head">Clubs <span>click to choose</span></div>
-    <div id="bagList"></div>
-    <div class="bag-foot"><span class="badge">★</span> recommended</div>
+  <div id="bag" class="hidden">
+    <div id="clubPop" class="panel hidden">
+      <div class="bag-head">Choose a club</div>
+      <div id="clubGrid"></div>
+      <div class="bag-foot"><span class="badge">★</span> recommended</div>
+    </div>
+    <button id="clubBtn" title="Change club (B)"></button>
   </div>
 
-  <div id="shotPanel" class="hidden">
-    <svg id="gauge" viewBox="0 0 200 106">
-      <defs><linearGradient id="gGrad" x1="0" x2="1"><stop offset="0" stop-color="#7be07b"/><stop offset=".75" stop-color="#ffd24a"/><stop offset="1" stop-color="#ff5a4a"/></linearGradient></defs>
-      <path d="M22 96 A78 78 0 0 1 178 96" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="15" stroke-linecap="round"/>
-      <path d="M22 96 A78 78 0 0 1 178 96" fill="none" stroke="url(#gGrad)" stroke-opacity=".25" stroke-width="15"/>
-      <path id="gFill" d="M22 96 A78 78 0 0 1 178 96" fill="none" stroke="#7be07b" stroke-width="15" stroke-linecap="round" style="stroke-dasharray:0 999"/>
+  <div id="shotPanel" class="hidden" data-v="vbar">
+    <div id="gPct" class="g-pct">0%</div>
+    <svg id="gauge" viewBox="0 0 80 260" preserveAspectRatio="xMidYMid meet">
+      <defs><linearGradient id="gGrad" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#7be07b"/><stop offset=".75" stop-color="#ffd24a"/><stop offset="1" stop-color="#ff5a4a"/></linearGradient>
+        <clipPath id="gClip"><rect x="28" y="14" width="24" height="232" rx="12"/></clipPath></defs>
+      <rect x="28" y="14" width="24" height="232" rx="12" fill="rgba(255,255,255,.14)"/>
+      <rect x="28" y="14" width="24" height="232" rx="12" fill="url(#gGrad)" opacity=".25"/>
+      <rect id="gFill" x="28" y="246" width="24" height="0" fill="#7be07b" clip-path="url(#gClip)"/>
       <g stroke="rgba(255,255,255,.55)" stroke-width="1.5">
-        <line x1="22" y1="96" x2="10" y2="96"/><line x1="44.8" y1="40.8" x2="36.3" y2="32.3"/><line x1="100" y1="18" x2="100" y2="6"/><line x1="155.2" y1="40.8" x2="163.7" y2="32.3"/><line x1="178" y1="96" x2="190" y2="96"/>
+        <line x1="16" y1="246" x2="25" y2="246"/><line x1="18" y1="188" x2="25" y2="188"/><line x1="14" y1="130" x2="25" y2="130"/><line x1="18" y1="72" x2="25" y2="72"/><line x1="16" y1="14" x2="25" y2="14"/>
       </g>
-      <line id="gTarget" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-            <!-- wide invisible band: press anywhere on the arc to move the lever there -->
-      <path id="gBand" class="g-hit" d="M22 96 A78 78 0 0 1 178 96" fill="none" stroke="rgba(0,0,0,0)" stroke-width="34"/>
-      <g id="gLever" class="g-hit">
-        <g class="lever-arrows"><path d="M-25 0 l9 -7 v14z"/><path d="M25 0 l-9 -7 v14z"/></g>
-        <circle r="12" fill="#fff" stroke="#1d2a12" stroke-width="2.5"/>
-        <line x1="-4" y1="-5" x2="-4" y2="5" stroke="#1d2a12" stroke-width="2"/><line x1="0" y1="-5" x2="0" y2="5" stroke="#1d2a12" stroke-width="2"/><line x1="4" y1="-5" x2="4" y2="5" stroke="#1d2a12" stroke-width="2"/>
+      <line id="gTarget" x1="22" x2="58" y1="130" y2="130" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <!-- wide invisible band: press anywhere along the bar to move the lever there -->
+      <rect id="gBand" class="g-hit" x="6" y="4" width="68" height="252" fill="rgba(0,0,0,0)"/>
+      <g id="gLever" class="g-hit" transform="translate(40 246)">
+        <g class="lever-arrows"><path d="M0 -25 l-7 9 h14z"/><path d="M0 25 l-7 -9 h14z"/></g>
+        <circle r="13" fill="#fff" stroke="#1d2a12" stroke-width="2.5"/>
+        <line x1="-5" y1="-4" x2="5" y2="-4" stroke="#1d2a12" stroke-width="2"/><line x1="-5" y1="0" x2="5" y2="0" stroke="#1d2a12" stroke-width="2"/><line x1="-5" y1="4" x2="5" y2="4" stroke="#1d2a12" stroke-width="2"/>
       </g>
-      <text id="gPct" x="100" y="60" text-anchor="middle" class="g-pct"></text>
-      <g id="gSwing" class="g-hit"><rect x="56" y="70" width="88" height="30" rx="15"/><text x="100" y="91" text-anchor="middle">SWING</text></g>
     </svg>
+    <button id="gSwing" class="g-hit"><span class="sw-ball"></span>SWING</button>
   </div>
 
   <div id="actionBar"></div>
@@ -85,6 +95,7 @@
     </svg>
   </div>
   <div id="prompt" class="panel"></div>
+  <div id="joystick" class="hidden"><div id="joyKnob"></div></div>
   <div id="stamina"><div id="stamFill"></div></div>
 </div>
 <div id="msg"></div>
@@ -128,7 +139,7 @@
           <button id="plAdd" class="pl-add">+ Add player</button>
           <label>Start at</label><select id="startHole"></select>
           <div class="row2"><div><label>Weather</label><select id="weatherSel"></select></div><div><label>Wind</label><select id="windSel"></select></div></div>
-          <label>Time of day</label><select id="todSel"></select>
+          <label>Tee time</label><select id="todSel"></select>
           <button id="teeOff" class="big">Tee off</button>
         </div>
       </div>
@@ -138,6 +149,7 @@
     <div id="paneSettings" class="pane hidden">
       <h3>Settings</h3>
       <div class="set"><span>Sound</span><button id="soundToggle" class="toggle">On</button></div>
+      <div class="set"><span>Touch controls</span><select id="touchSel"><option value="auto">Auto (touch screens)</option><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="set"><span>Weather</span><select id="weatherSel2"></select></div>
       <div class="set"><span>Wind</span><select id="windSel2"></select></div>
       <div class="set"><span>Time of day</span><select id="todSel2"></select></div>
@@ -162,7 +174,7 @@
 <script src="maps/courses.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/menu.js"></script>
-<script>I18N.start();</script>
+<script>I18N.start(); TOUCHCFG.apply();</script>
 <button id="scenicExit" title="Show the game again (P / Esc)"></button>
 </body>
 </html>
