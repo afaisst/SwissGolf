@@ -224,7 +224,7 @@ const menu = (() => {
     const r = SWISSGOLF.registry.find(x => x.id === current);
     SWISSGOLF.current = current;
     const files = r.files.map(f => r.dir + '/' + f).concat(['models/golfcart/cart_model.js', 'lib/three.min.js', 'js/people.js', 'js/trees3d.js', 'js/clubhouse.js', 'js/range.js', 'js/solids.js', 'js/wildlife.js', 'js/terrain.js', 'js/course.js', 'js/physics.js', 'textures/grass_detail.js', 'js/main.js', 'js/sky.js',
-      'js/paths.js', 'js/vegetation.js', 'js/buildings.js', 'js/bunker.js', 'js/effects.js', 'js/greenread.js', 'js/players.js', 'js/cart.js', 'js/touch.js', 'js/hud.js', 'js/ui.js']);
+      'js/paths.js', 'js/vegetation.js', 'js/buildings.js', 'js/lesbois.js', 'js/bunker.js', 'js/effects.js', 'js/greenread.js', 'js/players.js', 'js/cart.js', 'js/touch.js', 'js/hud.js', 'js/ui.js']);
     try {
       for (let i = 0; i < files.length; i++) { progress('Loading ' + files[i].split('/').pop() + '…', 0.3 * i / files.length); await loadScript(files[i]); }
       window.SWISSGOLF_BOOT();
