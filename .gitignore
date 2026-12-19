@@ -25,6 +25,11 @@
 /models/golfcart/golf_cart_various/*
 !/models/golfcart/golf_cart_various/license.txt
 
+# textures: only the generated grass detail the game loads (source photos stay local)
+!/textures/
+/textures/*
+!/textures/grass_detail.js
+
 # not pushed (kept locally): tools/, maps/*/topo/ (swisstopo tiles), maps/*/course.json,
 # models/golfcart/golf_cart_various/scene.*, _to_delete/
 .DS_Store
