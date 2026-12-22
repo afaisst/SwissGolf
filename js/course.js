@@ -369,6 +369,7 @@ function heightRaw(x, s, withWater = true) {
   for (const b of FEAT.bunkers) { if (!inBox(x, s, b.bb, 1.5)) continue; const d = polyDist(x, s, b.pts); if (d < 1.5) h -= 0.35 * smoothstep(1.5, -1.5, d); }
   if (typeof clubPad === 'function') h = clubPad(x, s, h);       // graded pad under the club house model (wins over nearby greens)
   if (typeof rangePad === 'function') h = rangePad(x, s, h);     // driving range tee line and bays
+  if (typeof bridgeApproach === 'function') h = bridgeApproach(x, s, h);   // level with the deck at the bridge ends
   if (withWater && TERRAIN.ready) {
     const wd = waterDist(x, s);
     if (wd < 1.5) { const wl = waterLevel(x, s); h = Math.min(h, wl + 0.08 + Math.max(0, wd) * 0.3) - 1.4 * smoothstep(0.5, -3, wd); }

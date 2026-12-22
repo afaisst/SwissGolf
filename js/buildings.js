@@ -253,7 +253,7 @@ function buildBenches() {
     const h = COURSE.holes[b.hole]; const d = h ? h.dir : [0, 1];
     const g = makeBench(), yaw = Math.atan2(d[0], -d[1]);            // the seat faces along the hole (direction of the tee shot)
     g.position.set(b.x, heightAt(b.x, b.s), -b.s); g.rotation.y = yaw; world.add(g);
-    g.updateMatrixWorld(true);
+    g.updateMatrixWorld(true); BENCH.add(g.matrixWorld, 0, 0, 0, 1, 0.95, 0.3);
     if (typeof addSolidBox === 'function') { addSolidBox(g.matrixWorld, -0.95, 0.95, -0.3, 0.25, 0, 0.5, 'furniture'); addSolidBox(g.matrixWorld, -0.95, 0.95, -0.35, -0.15, 0.5, 0.95, 'furniture'); }
   }
 }

@@ -64,7 +64,7 @@ const HUD = (() => {
   function frame() {
     if (typeof game === 'undefined' || game.mode === 'intro' || typeof pin === 'undefined') return;
     mullFrame();
-    const fl = game.mode === 'flight' && game.shot, bx = fl ? game.shot.x : game.ball.x, bz = fl ? game.shot.z : game.ball.z;
+    const fl = vmode() === 'flight' && game.shot, bx = fl ? game.shot.x : game.ball.x, bz = fl ? game.shot.z : game.ball.z;
     const dh = Hw(pin.x, pin.z) - Hw(bx, bz), lie = fl ? null : (game.ballOnTee ? S_TEE : lieAt(bx, bz));
     const ad = Math.abs(dh), dir = ad < 0.3 ? 'flat' : dh > 0 ? 'up' : 'down';
     const sig = dir + ad.toFixed(1) + '|' + lie;

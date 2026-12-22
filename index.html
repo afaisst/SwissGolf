@@ -109,8 +109,8 @@
     <div class="brand">Swiss<span>Golf</span></div>
     <div class="tagline">Real Swiss golf courses – real terrain, real trees.</div>
     <nav>
-      <button id="mLoad" class="hidden">Load game</button>
-      <button id="mCourses" class="active">Courses</button>
+      <button id="mCourses" class="mode active">One computer<small>Alone or taking turns, 1–4 players</small></button>
+      <button id="mNet" class="mode">Wi-Fi game<small>Everybody on their own computer</small></button>
       <button id="mControls">Controls</button>
       <button id="mSettings">Settings</button>
     </nav>
@@ -119,7 +119,8 @@
   </div>
   <div class="menu-right">
     <div id="paneCourses" class="pane wide">
-      <h3>Choose a course</h3>
+      <div id="loadBox" class="hidden"><h3>Load game</h3><div id="saveSlot"></div></div>
+      <h3>New round: choose a course</h3>
       <div id="courseGrid"></div>
     </div>
     <div id="paneRound" class="pane round hidden">
@@ -144,11 +145,12 @@
         </div>
       </div>
     </div>
-    <div id="paneLoad" class="pane hidden"><h3>Load game</h3><div id="saveSlot"></div></div>
+    <div id="paneNet" class="pane round hidden"><h3>Wi-Fi game</h3><div id="netBody"></div></div>
     <div id="paneControls" class="pane hidden"><h3>Controls</h3><div id="controlsBody"></div></div>
     <div id="paneSettings" class="pane hidden">
       <h3>Settings</h3>
       <div class="set"><span>Sound</span><button id="soundToggle" class="toggle">On</button></div>
+      <div class="set"><span>Help hints</span><button id="hintToggle" class="toggle" title="Show which keys to press during the game">On</button></div>
       <div class="set"><span>Touch controls</span><select id="touchSel"><option value="auto">Auto (touch screens)</option><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="set"><span>Weather</span><select id="weatherSel2"></select></div>
       <div class="set"><span>Wind</span><select id="windSel2"></select></div>
@@ -174,6 +176,7 @@
 <script src="maps/courses.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/menu.js"></script>
+<script src="js/net.js"></script>
 <script>I18N.start(); TOUCHCFG.apply();</script>
 <button id="scenicExit" title="Show the game again (P / Esc)"></button>
 </body>

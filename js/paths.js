@@ -43,7 +43,8 @@ function ribbonGeometry(list, step = 0.5) {
   const pos = [], uv = [], idx = [], cut = [];      // cut: vertex under the club house model's paving
   let n = 0;
   for (const f of list) {
-    const P = f.pts, w = f.w / 2;
+    if (f.deck) continue;                             // carried by a bridge: planks, no gravel
+    const P = f.pts;
     // resample the polyline
     const S = [];
     for (let i = 0; i < P.length - 1; i++) {
@@ -58,6 +59,8 @@ function ribbonGeometry(list, step = 0.5) {
       const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)];
       let tx = b[0] - a[0], ts = b[1] - a[1]; const tl = Math.hypot(tx, ts) || 1; tx /= tl; ts /= tl;
       const nx = ts, ns = -tx;                                   // right-hand normal
+      let w = f.w / 2;
+      for (const e of f.flare || []) w = Math.max(w, lerp(e.w / 2, f.w / 2, smoothstep(0.5, 5, Math.hypot(x - e.x, s - e.s))));   // as wide as the bridge
       if (prev) u += Math.hypot(x - prev[0], s - prev[1]) / (asphaltOf(f) ? 3.0 : 1.6);
       prev = [x, s];
       // several vertices across the width, each on the ground, so the terrain never pokes through the middle

@@ -9,10 +9,12 @@ const PLAYER_COLORS = [
 ];
 const colorOf = id => PLAYER_COLORS.find(c => c.id === id) || PLAYER_COLORS[0];
 // state that lives in `game` for the active player and is parked in the player object otherwise
-const P_SCALARS = ['tee', 'ballOnTee', 'strokes', 'prev', 'yaw', 'stamina', 'exhausted', 'club', 'recClub', 'aimYaw', 'carry', 'pball'];
+const P_SCALARS = ['tee', 'ballOnTee', 'strokes', 'prev', 'yaw', 'stamina', 'exhausted', 'club', 'recClub', 'aimYaw', 'carry', 'pball', 'drop'];
 let PLAYERS = [], CUR = 0;
 const activePlayer = () => PLAYERS[CUR];
 const multi = () => PLAYERS.length > 1;
+// whose turn it is: the active player – but over Wi-Fi everybody is active on their own computer all the time
+const turnNow = () => typeof NETG !== 'undefined' && NETG.on() ? NETG.turn() : CUR;
 
 function newStats() { return { longest: 0, fwHit: 0, fwTries: 0, putts: 0, penalties: 0, holePutts: 0 }; }
 function makePlayer(def, i) {
@@ -23,8 +25,11 @@ function makePlayer(def, i) {
     fig: makeGolfer({ shirt: col.hex, sex: def.sex, name: def.name || `P${i + 1}` }),
     pose: { mode: 'walk', phase: 0, theta: 0, cock: 0, speed: 0 },
     ball: new THREE.Vector3(), pos: new THREE.Vector3(), ballMesh: makeBallMesh(), teePeg: makeTeePeg(col.hex), beacon: makeBeacon(col.hex),
-    ballOnTee: true, strokes: 0, prev: null, scores: {}, yaw: 0, stamina: 1, exhausted: false, club: 0, recClub: 0, aimYaw: 0,
+    ballOnTee: true, strokes: 0, prev: null, drop: null, scores: {}, yaw: 0, stamina: 1, exhausted: false, club: 0, recClub: 0, aimYaw: 0,
     holed: false, cart: 0, inCart: false, stats: newStats(),
+    // p13 club length: carry factor for all clubs but the putter (from the start screen)
+    clubRef: def.clubRef, clubM: def.clubM,
+    clubF: def.clubRef && +def.clubM > 0 ? clubFactorFor(def.clubRef, +def.clubM) : (+def.clubF > 0 ? +def.clubF : 1),
   };
 }
 function disposePlayer(p) {
@@ -66,6 +71,7 @@ function activate(p) {
   golfer = p.fig; pose = p.pose; ballMesh = p.ballMesh; teePeg = p.teePeg; beacon = p.beacon;
   game.ball = p.ball; game.player = p.pos; game.scores = p.scores;
   for (const k of P_SCALARS) game[k] = p[k];
+  setClubFactor(p.clubF || 1);
   CART = CARTS[p.cart] || CARTS[0];
   if (p.inCart) { game.mode = 'cart'; pose.mode = 'sit'; }
   else { game.mode = 'walk'; pose.mode = 'walk'; golfer.root.visible = true; }
@@ -84,13 +90,13 @@ function parkFigure(p) {
 }
 
 function placePlayerBall(p) {
-  const active = p.i === CUR, onTee = active ? game.ballOnTee : p.ballOnTee;
+  const active = p.i === CUR, turn = p.i === turnNow(), onTee = active ? game.ballOnTee : p.ballOnTee;
   const h = Hw(p.ball.x, p.ball.z);
   if (!p.holed) p.ball.y = h + BR + (onTee ? 0.025 : 0);
   p.ballMesh.position.copy(p.ball);
-  // before teeing off a ball is still in the player's pocket – only the active player's ball sits on the tee
-  p.ballMesh.visible = !p.holed && (active || !onTee);
-  p.teePeg.visible = onTee && active;
+  // before teeing off a ball is still in the player's pocket – only the ball of the player whose turn it is sits on the tee
+  p.ballMesh.visible = !p.holed && (turn || !onTee) && !(active ? game.drop : p.drop);   // not dropped yet: no ball
+  p.teePeg.visible = onTee && turn;
   p.teePeg.position.set(p.ball.x, h + 0.01, p.ball.z);
 }
 function refreshBalls() { for (const p of PLAYERS) placePlayerBall(p); }
@@ -98,9 +104,9 @@ function refreshBalls() { for (const p of PLAYERS) placePlayerBall(p); }
 // light beams over every ball still in play, in the player's colour
 function updateBeacons() {
   for (const p of PLAYERS) {
-    const active = p.i === CUR, onTee = active ? game.ballOnTee : p.ballOnTee;
+    const active = p.i === CUR, turn = p.i === turnNow(), onTee = active ? game.ballOnTee : p.ballOnTee;
     const d = camera.position.distanceTo(p.ball);
-    p.beacon.visible = !p.holed && (active || !onTee) && d > 12 && (game.mode === 'walk' || game.mode === 'cart') && !document.body.classList.contains('scenic');   // scenic mode: no beacons
+    p.beacon.visible = !p.holed && (active || turn || !onTee) && d > 12 && (vmode() === 'walk' || vmode() === 'cart') && !document.body.classList.contains('scenic');   // scenic mode: no beacons
     if (!p.beacon.visible) continue;
     p.beacon.position.set(p.ball.x, p.ball.y + 7, p.ball.z);
     const w = Math.max(1, d / 40) * (active ? 1 : 0.75); p.beacon.scale.set(w, 1, w);
@@ -113,6 +119,7 @@ function switchPlayer(i, auto = false) {
   if (game.rake >= 0 && typeof dropRake === 'function') dropRake(true);        // the rake stays where this player was
   const p = PLAYERS[i];
   if (!p || i === CUR || game.practice) return;
+  if (DROP.busy()) return;                                                      // the ball is just being dropped
   if (!auto && ['flight', 'down', 'charge', 'result', 'penalty', 'holed'].includes(game.mode)) { showMsg('Wait until the shot is over', 1.4); return; }
   if (!auto && p.holed) { showMsg(`${p.name} has holed out<small>${p.scores[COURSE.number]} strokes on this hole</small>`, 1.8); return; }
   if (game.mode === 'aim') exitAim();
@@ -147,7 +154,7 @@ function playersStartHole(how) {
   PLAYERS.forEach(p => {
     const ts = COURSE.teeSpots[p.tee] || any, k = (byTee[p.tee] = (byTee[p.tee] ?? -1) + 1);   // k: place in the queue at this tee
     const yawT = yawTo(ts.x, -ts.s, pin.x, pin.z);
-    p.ball.set(ts.x, 0, -ts.s); p.ballOnTee = true; p.strokes = 0; p.prev = null; p.holed = false; p.stats.holePutts = 0;
+    p.ball.set(ts.x, 0, -ts.s); p.ballOnTee = true; p.strokes = 0; p.prev = null; p.drop = null; p.holed = false; p.stats.holePutts = 0;
     if (how === 'tee') {
       // players wait behind their tee markers, side by side
       const back = 2.5 + (k > 0 ? 1.2 : 0), side = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.3;
@@ -178,14 +185,14 @@ const _sp = new THREE.Vector3(), _sq = new THREE.Quaternion(), _ss = new THREE.V
 function updateOccupants() {
   for (const c of CARTS) {
     if (!c.group || !c.occ) continue;
-    const activeHere = game.mode === 'cart' && CART === c && c.occ.includes(CUR);
-    let driver = activeHere ? CUR : c.occ[0];
+    const activeHere = vmode() === 'cart' && CART === c && c.occ.includes(CUR);
+    const driver = activeHere && !NETG.on() ? CUR : c.occ[0];          // (over Wi-Fi the first one in drives, the other rides along)
     c.group.updateMatrixWorld();
     for (const idx of c.occ) {
       const p = PLAYERS[idx]; if (!p) continue;
       const isDriver = idx === driver;
       p.pos.set(c.x, 0, c.z);
-      if (idx === CUR && activeHere && c.view === 'first') { p.fig.root.visible = false; continue; }
+      if (idx === CUR && activeHere && c.view === 'first' && game.mode === 'cart') { p.fig.root.visible = false; continue; }
       p.fig.root.visible = true;
       _seatT.makeTranslation(isDriver ? -0.25 : 0.25, -0.12, 0.3);
       _seatM.multiplyMatrices(c.group.matrixWorld, _seatT).multiply(_seatR);
@@ -220,14 +227,15 @@ function playersSaveData() {
   const r2 = v => Math.round(v * 100) / 100;
   return PLAYERS.map(p => ({
     name: p.name, color: p.color, sex: p.sex, tee: p.tee, cart: CARTS[p.cart]?.num, cartIdx: p.cart, inCart: p.inCart, holed: p.holed,
-    ball: { x: r2(p.ball.x), z: r2(p.ball.z) }, ballOnTee: p.ballOnTee, strokes: p.strokes, prev: p.prev, scores: p.scores,
+    ball: { x: r2(p.ball.x), z: r2(p.ball.z) }, ballOnTee: p.ballOnTee, strokes: p.strokes, prev: p.prev, drop: p.drop, scores: p.scores,
     pos: { x: r2(p.pos.x), z: r2(p.pos.z) }, yaw: p.yaw, stats: p.stats,
+    clubRef: p.clubRef, clubM: p.clubM, clubF: p.clubF,
   }));
 }
 function playersRestore(list, cur) {
   list.forEach((d, i) => {
     const p = PLAYERS[i]; if (!p) return;
-    Object.assign(p, { ballOnTee: !!d.ballOnTee, strokes: d.strokes || 0, prev: d.prev || null, holed: !!d.holed, yaw: d.yaw || 0, inCart: !!d.inCart });
+    Object.assign(p, { ballOnTee: !!d.ballOnTee, strokes: d.strokes || 0, prev: d.prev || null, drop: d.drop || null, holed: !!d.holed, yaw: d.yaw || 0, inCart: !!d.inCart });
     Object.assign(p.scores, d.scores || {}); Object.assign(p.stats, d.stats || {});
     p.ball.set(d.ball.x, 0, d.ball.z); p.pos.set(d.pos.x, 0, d.pos.z);
     if (p.holed) p.ball.set(pin.x, Hw(pin.x, pin.z) - 0.08, pin.z);

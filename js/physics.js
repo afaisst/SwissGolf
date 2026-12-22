@@ -29,16 +29,76 @@ const GRAV = 9.81, BR = 0.02135, KAERO = 0.5 * 1.2 * Math.PI * BR * BR / 0.04593
 const DT = 1 / 240;
 const CUP_R = 0.054;
 
+// ---- p14 hit quality: not every strike is a full one.
+// Each shot loses a random share of its carry, drawn from a one-sided Gaussian |N(0, sigma)| (never more than 100 %).
+// sigma depends on the lie; from the rough the ball also carries 20 % less in general (HITQ.rough).
+const HITQ = {
+  sigma: { [S_TEE]: 0.10, [S_FAIR]: 0.10, [S_FRINGE]: 0.10, [S_RANGE]: 0.10, [S_PATH]: 0.10, [S_ROAD]: 0.10,
+           [S_SEMI]: 0.15, [S_ROUGH]: 0.20, [S_DEEP]: 0.20, [S_FOREST]: 0.20 },
+  rough: 0.8, minQ: 0.4, cache: new Map(),
+  // p14b fatal: chance of a thin, topped strike that leaves at 3-15 deg (never above the club's own launch) with less spin and 65-85 % ball speed
+  fatal: { [S_TEE]: 0.05, [S_FAIR]: 0.05, [S_FRINGE]: 0.05, [S_RANGE]: 0.05, [S_PATH]: 0.05, [S_ROAD]: 0.05,
+           [S_SEMI]: 0.10, [S_ROUGH]: 0.20, [S_DEEP]: 0.20, [S_FOREST]: 0.20 }, fatalLo: 3, fatalHi: 15, fatalSpin: 0.6, fatalSpd: [0.65, 0.85]
+};
+function hitQuality(lie) {
+  const s = HITQ.sigma[lie] || 0;
+  return s ? Math.max(HITQ.minQ, 1 - Math.abs(gauss()) * s) : 1;
+}
+// carry over flat ground, no wind, for a straight shot
+function carryOf(speed, launchDeg, rpm) {
+  const la = launchDeg * Math.PI / 180;
+  let x = 0, y = BR, z = 0, vx = 0, vy = Math.sin(la) * speed, vz = -Math.cos(la) * speed, w = rpm * 2 * Math.PI / 60;
+  for (let k = 0; k < 240 * 12; k++) {
+    const v = Math.hypot(vx, vy, vz) || 1e-6, S = BR * w / v;
+    const Cd = 0.21 + 0.24 * S, Cl = w > 5 ? Math.min(0.36, 0.05 + 1.6 * S - 1.6 * S * S) : 0;
+    const ll = Math.hypot(vy, vz) || 1;   // spin axis (1,0,0): lift = axis x v
+    vy += (-GRAV - KAERO * Cd * v * vy + KAERO * Cl * v * v * (-vz) / ll) * DT;
+    vz += (-KAERO * Cd * v * vz + KAERO * Cl * v * v * vy / ll) * DT;
+    vx += -KAERO * Cd * v * vx * DT;
+    x += vx * DT; y += vy * DT; z += vz * DT; w *= Math.exp(-DT / 25);
+    if (y < 0) break;
+  }
+  return Math.hypot(x, z);
+}
+// ball-speed multiplier that makes the carry q x what it would be (carry grows faster than linearly with speed)
+function speedForCarry(q, speed, launchDeg, rpm) {
+  if (Math.abs(q - 1) < 1e-4) return 1;
+  const target = q * carryOf(speed, launchDeg, rpm);
+  let lo = 0.2, hi = q > 1 ? 1.5 : 1;
+  for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (carryOf(speed * m, launchDeg, rpm) < target) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+// extra ball-speed factor in the rough so a full shot carries HITQ.rough x its fairway carry (cached per club speed)
+function roughSpeedF(i) {
+  const c = CLUBS[i], key = i + '|' + c.speed;
+  let m = HITQ.cache.get(key);
+  if (m === undefined) {
+    const dr = c.id === 'DR', sF = dr ? 0.93 : 1, lF = dr ? -2 : 0;
+    const ref = carryOf(c.speed * SURF[S_FAIR].spd * sF, c.launch + lF, c.spin * SURF[S_FAIR].spin);
+    const s = c.speed * SURF[S_ROUGH].spd * sF, la = c.launch + lF + 2, rpm = c.spin * SURF[S_ROUGH].spin;
+    m = speedForCarry(HITQ.rough * ref / carryOf(s, la, rpm), s, la, rpm);
+    HITQ.cache.set(key, m);
+  }
+  return m;
+}
+// distance factor of a lie for the HUD carries and the club recommendation
+function lieCarryF(lie) { return lie === S_ROUGH ? HITQ.rough : SURF[lie].spd; }
+
 function launchState(pos, club, power, yaw, lie, random) {
   const c = CLUBS[club], L = SURF[lie];
   let speed = c.speed * power, launch = c.launch, rpm = c.spin * (0.55 + 0.45 * power);
-  let dispDeg = 0, tiltDeg = 0;
+  let dispDeg = 0, tiltDeg = 0, hitQ = 1, fatal = false;
   if (!c.putter) {
     let spdF = L.spd, spinF = L.spin;
     if (lie === S_BUNKER && (c.id === 'SW' || c.id === 'LW' || c.id === 'GW')) spdF = 0.8;
     if (c.id === 'DR' && lie !== S_TEE) { spdF *= 0.93; launch -= 2; }
     if (lie === S_ROUGH || lie === S_DEEP) launch += 2;
     speed *= spdF; rpm *= spinF;
+    if (lie === S_ROUGH) speed *= roughSpeedF(club);   // p14: rough carries 20 % less
+    if (random && Math.random() < (HITQ.fatal[lie] || 0)) {      // p14b fatal: thin hit, low and flat
+      fatal = true; launch = HITQ.fatalLo + Math.random() * (Math.max(HITQ.fatalLo, Math.min(HITQ.fatalHi, launch)) - HITQ.fatalLo); rpm *= HITQ.fatalSpin;
+      speed *= HITQ.fatalSpd[0] + Math.random() * (HITQ.fatalSpd[1] - HITQ.fatalSpd[0]);   // bad contact: the ball also leaves slower
+    } else if (random) { hitQ = hitQuality(lie); speed *= speedForCarry(hitQ, speed, launch, rpm); }
     if (random) {
       const extra = power > 0.92 ? 1 + (power - 0.92) * 8 : 1;
       dispDeg = gauss() * c.disp * L.disp * extra * 0.8;
@@ -53,7 +113,7 @@ function launchState(pos, club, power, yaw, lie, random) {
     vx: dx * Math.cos(la) * speed, vy: Math.sin(la) * speed, vz: dz * Math.cos(la) * speed,
     w: rpm * 2 * Math.PI / 60,
     mode: c.putter ? 'roll' : 'flight', t: 0, landed: false, bounces: 0, treeId: -1, lipped: false,
-    start: { x: pos.x, z: pos.z }, carry: null, lastDry: { x: pos.x, z: pos.z }, lastIn: { x: pos.x, z: pos.z }
+    hitQ, fatal, start: { x: pos.x, z: pos.z }, carry: null, lastDry: { x: pos.x, z: pos.z }, lastIn: { x: pos.x, z: pos.z }
   };
   const tl = tiltDeg * Math.PI / 180;
   // spin axis: horizontal, perpendicular to direction (backspin), tilted for curvature
@@ -170,7 +230,8 @@ function predict(pos, club, power, yaw, lie) {
   return { x: c.x, z: c.z, carry: Math.hypot(c.x - pos.x, c.z - pos.z) };
 }
 // flat-ground carry table for HUD
-const CARRY = CLUBS.map((c, i) => {
+function flatCarry(i) {
+  const c = CLUBS[i];
   if (c.putter) return 0;
   const st = launchState({ x: 0, y: BR, z: 0 }, i, 1, 0, i === 0 ? S_TEE : S_FAIR, false);
   let y0 = 0;
@@ -186,4 +247,36 @@ const CARRY = CLUBS.map((c, i) => {
     if (st.y < 0) break;
   }
   return Math.hypot(st.x, st.z);
-});
+}
+const CARRY = CLUBS.map((c, i) => flatCarry(i));
+// ---- p13 club length: per-player club distances ("Adjust club length" on the start screen).
+// Every club but the putter carries f x its default distance. The ball speed of each club is solved
+// (bisection on the flat carry) so the HUD carries, the recommended club and the real flight all agree.
+const CLUB_SPEED0 = CLUBS.map(c => c.speed), CARRY0 = CARRY.slice(), CLUBF_CACHE = new Map();
+let CLUB_F = 1;
+function clubFactorFor(ref, m) {
+  const i = CLUBS.findIndex(c => c.id === ref);
+  return i >= 0 && CARRY0[i] > 0 && m > 0 ? m / CARRY0[i] : 1;
+}
+function setClubFactor(f) {
+  f = Math.min(1.5, Math.max(0.5, +f || 1));
+  if (Math.abs(f - CLUB_F) < 1e-4) return;
+  const key = f.toFixed(4);
+  let sol = CLUBF_CACHE.get(key);
+  if (!sol) {
+    sol = CLUBS.map((c, i) => {
+      if (c.putter) return [CLUB_SPEED0[i], 0];
+      let lo = 0.3, hi = 2.2;
+      for (let k = 0; k < 16; k++) {
+        const m = (lo + hi) / 2; c.speed = CLUB_SPEED0[i] * m;
+        if (flatCarry(i) < CARRY0[i] * f) lo = m; else hi = m;
+      }
+      c.speed = CLUB_SPEED0[i] * (lo + hi) / 2;
+      return [c.speed, flatCarry(i)];
+    });
+    CLUBF_CACHE.set(key, sol);
+  }
+  sol.forEach(([s, d], i) => { CLUBS[i].speed = s; CARRY[i] = d; });
+  CLUB_F = f;
+}
+

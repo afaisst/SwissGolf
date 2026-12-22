@@ -71,7 +71,7 @@ const TOUCH = (() => {
   canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 
   // help bar: tap (and hold) a key
-  const CODES = { SPACE: 'Space', E: 'KeyE', R: 'KeyR', G: 'KeyG', V: 'KeyV', C: 'KeyC' };
+  const CODES = { SPACE: 'Space', E: 'KeyE', R: 'KeyR', G: 'KeyG', V: 'KeyV', C: 'KeyC', J: 'KeyJ', T: 'KeyT' };
   const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : code.slice(-1).toLowerCase(), bubbles: true }));
   function tapCode(k) { return CODES[k] || null; }
   function letGo(e) { if (held && (!e || e.pointerId === held.id)) { key('keyup', held.code); held.el.classList.remove('press'); held = null; } }

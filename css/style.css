@@ -170,6 +170,8 @@ body.scenic #mullBtn { display: none }
 nav { display: flex; flex-direction: column; gap: 6px; margin-top: 7vh }
 nav button { text-align: left; font-size: 24px; font-weight: 700; background: none; border: 0; padding: 8px 0 8px 14px; cursor: pointer; opacity: .55; border-left: 3px solid transparent; transition: all .15s }
 nav button:hover { opacity: .9 }
+nav button.mode small { display: block; font-size: 13px; font-weight: 400; opacity: .75; margin-top: 2px }
+nav button.mode + button:not(.mode) { margin-top: 18px }
 nav button.active { opacity: 1; border-left-color: var(--accent) }
 #loadWrap { margin-top: 5vh; font-size: 12px; opacity: .85 }
 #loadBarBg { height: 4px; background: rgba(255, 255, 255, .15); border-radius: 2px; overflow: hidden; margin-bottom: 6px }
@@ -269,6 +271,13 @@ table.sc td span { display: inline-block; min-width: 22px; padding: 1px 3px; fon
 .save-btns button.big { margin-top: 14px }
 .save-btns button.del { margin-top: 14px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; opacity: .75 }
 .save-btns button.del:hover { opacity: 1 }
+#loadBox { margin-bottom: 28px }
+#loadBox .save-card { flex-wrap: wrap; margin-bottom: 10px; padding: 10px 14px }
+#loadBox .sv-thumb svg { width: 110px }
+#saveSlot { max-height: 400px; overflow-y: auto }
+#loadBox .save-btns { margin: 0 0 0 auto }
+#loadBox .save-btns button { margin-top: 0; padding: 10px 16px; font-size: 15px; white-space: nowrap }
+#loadBox .save-btns button.big { width: auto }
 
 /* players: chips in the HUD (click / 1–4 to switch, hover for stats) */
 #playersBar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; z-index: 3 }
@@ -330,6 +339,10 @@ table.sc th.pl u { display: inline-block; width: 7px; height: 7px; margin-left: 
 
 /* ball cam inset (the 3-D view is drawn into the canvas underneath this frame) */
 #ballCam { position: fixed; z-index: 5; pointer-events: none; border: 2px solid rgba(255,255,255,0.85); border-radius: 6px; box-shadow: 0 4px 18px rgba(0,0,0,0.35); display: none }
+/* p15 ball-cam arrow: the div sits with its top-left on the ball; the svg tip ends just above it */
+#ballCam .bc-arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none }
+#ballCam .bc-arrow svg { position: absolute; left: -11px; top: -36px; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); animation: bcBob 0.7s ease-in-out infinite alternate }
+@keyframes bcBob { from { transform: translateY(-4px) } to { transform: translateY(0) } }
 #ballCam .bc-tag { position: absolute; left: 8px; top: 7px; background: #d52b1e; color: #fff; font: 700 11px/1 system-ui, sans-serif; letter-spacing: 0.08em; padding: 4px 7px; border-radius: 3px }
 #ballCam .bc-dist { position: absolute; right: 8px; bottom: 7px; background: rgba(0,0,0,0.55); color: #fff; font: 700 15px/1 system-ui, sans-serif; padding: 5px 8px; border-radius: 4px; font-variant-numeric: tabular-nums }
 
@@ -441,3 +454,61 @@ body.touch #actionBar .act[data-key].press { background: rgba(255, 210, 74, .55)
   #joystick { width: 112px; height: 112px; right: 150px; bottom: 14px } #joyKnob { width: 44px; height: 44px }
   body.touch #actionBar.on, body.touch #actionBar.compact { bottom: 140px; font-size: 16px; padding: 8px 12px } body.touch #actionBar.raised { bottom: auto }
 }
+
+/* p13 club length: club button in the player row + popup */
+.pl-club { flex: none; display: flex; align-items: center; gap: 3px; height: 28px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: inherit; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; opacity: .75 }
+.pl-club:hover { opacity: 1; background: rgba(255,255,255,.14) }
+.pl-club.on { opacity: 1; color: var(--accent); border-color: rgba(255,210,74,.45) }
+.clp-back { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45) }
+.clp { width: min(380px, calc(100vw - 30px)); max-height: calc(100vh - 40px); overflow-y: auto; background: rgba(9,24,15,.96); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; box-shadow: 0 12px 50px rgba(0,0,0,.5); color: #fff }
+.clp h3 { margin: 0 0 6px } .clp-name { opacity: .6; font-weight: 600 }
+.clp .hint { margin: 0 0 12px; font-size: 12.5px; opacity: .75 }
+.clp-in { display: flex; gap: 8px; align-items: center }
+.clp-in select { flex: 1 }
+.clp-in input { width: 72px; box-sizing: border-box; background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 8px; color: inherit; padding: 7px 8px; font: inherit; font-weight: 700; text-align: right }
+.clp-in span { font-size: 13px; opacity: .8 }
+.clp-pct { margin: 10px 0 8px; font-size: 13px; opacity: .85 } .clp-pct b { color: var(--accent); font-size: 16px }
+.clp-pct.warn b { color: #ff9a7a }
+.clp-tbl { font-size: 12.5px; border-top: 1px solid var(--line) }
+.clp-tbl > div { display: grid; grid-template-columns: 1fr 64px 64px; padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.05) }
+.clp-tbl > div > :not(:first-child) { text-align: right }
+.clp-tbl .clp-h { opacity: .55; font-size: 11px; text-transform: uppercase; letter-spacing: .05em }
+.clp-tbl .ref { background: rgba(255,210,74,.12); border-radius: 6px } .clp-tbl b { color: var(--accent) }
+.clp-btns { display: flex; gap: 8px; margin-top: 14px }
+.clp-btns button { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: inherit; font: inherit; font-weight: 700; cursor: pointer }
+.clp-btns .clp-ok { background: var(--accent); color: #1d2a12; border: 0 }
+
+/* ---------- playing together over Wi-Fi (net.js / netgame.js) ---------- */
+#paneNet h4 { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; opacity: .65 }
+#paneNet .round-grid > div > h4:first-child { margin-top: 0 }
+#paneNet .naddr { font-size: 24px; font-weight: 800; color: var(--accent); background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; user-select: all; overflow-wrap: anywhere }
+#paneNet .np { display: flex; align-items: center; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 16px }
+#paneNet .np i { width: 13px; height: 13px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255,255,255,.6) }
+#paneNet .np em { font-style: normal; font-size: 12px; opacity: .6 }
+#paneNet .np span { margin-left: auto; font-size: 13px; opacity: .75 }
+#paneNet .np.away { opacity: .5 }
+#paneNet .nsave { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 12px }
+#paneNet .nsave > div { flex: 1; min-width: 0 }
+#paneNet .nsave small { display: block; font-size: 12.5px; opacity: .8; margin-top: 3px }
+#paneNet .nsave button, #paneNet .np button.nthat { width: auto; height: auto; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: inherit; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap }
+#paneNet .nsave button:hover, #paneNet .np button.nthat:hover { background: rgba(255,255,255,.16) }
+#paneNet .np button.nthat { margin-left: auto }
+#paneNet .np button { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer }
+#paneNet .nme { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center }
+#paneNet .nme input { min-width: 0; box-sizing: border-box; width: 100%; background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 8px; color: inherit; padding: 8px 10px; font: inherit; font-weight: 700; text-transform: uppercase }
+#paneNet .nme > * { grid-area: auto }
+#paneNet .pl-col { width: 22px; height: 22px } #paneNet .pl-col:disabled { opacity: .2; cursor: default }
+#paneNet .nclub { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: inherit; font: inherit; font-size: 14px; cursor: pointer }
+#paneNet .nlink { display: block; margin: 12px auto 0; background: none; border: 0; color: inherit; opacity: .65; cursor: pointer; font: inherit; font-size: 13px; text-decoration: underline }
+#paneNet .nwait { margin-top: 24px; font-size: 16px; font-weight: 700; text-align: center }
+#paneNet .nwarn { background: rgba(255,180,60,.14); border: 1px solid rgba(255,180,60,.5); border-radius: 10px; padding: 10px 14px; margin: 0 0 16px }
+#paneNet .nhow a { color: var(--accent); font-weight: 700 }
+#paneNet .nhow { line-height: 1.6; padding-left: 22px } #paneNet .nhow li { margin-bottom: 8px }
+.pchip em { font-style: normal; font-size: 11px; opacity: .7 }
+.pchip.away { opacity: .4 }
+#turnTag { display: none; position: absolute; top: 62px; left: 50%; transform: translateX(-50%); align-items: center; gap: 8px; padding: 5px 13px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; pointer-events: auto; cursor: pointer; z-index: 3 }
+#turnTag.on { display: flex }
+#turnTag.mine { background: var(--accent); color: #1d2a12; font-size: 15px; cursor: default }
+#turnTag i { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255,255,255,.7) }
+#turnTag kbd { margin-left: 6px; font-size: 11px }
+body.netplay:not(.nethost) #pRestart, body.netplay .pchip kbd { display: none }

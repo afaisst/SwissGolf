@@ -368,62 +368,11 @@ function buildWater() {
 }
 
 const bridges = [];
-function buildBridge() {
-  // walk along every path from OpenStreetMap and put a wooden bridge over each stretch that crosses water
-  const wood = new THREE.MeshStandardMaterial({ color: 0x7a5636, roughness: 0.85 });
-  for (const f of FEAT.paths.concat(FEAT.roads)) {
-    const P = f.pts, samples = [];
-    for (let i = 0; i < P.length - 1; i++) {
-      const L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
-      for (let d = 0; d < L; d += 0.5) { const t = d / L; samples.push([lerp(P[i][0], P[i + 1][0], t), lerp(P[i][1], P[i + 1][1], t), i]); }
-    }
-    let run = null;
-    // one bridge per water crossing; it follows the path: a curved crossing is split into straight spans
-    const flush = () => {
-      if (!run || run.length < 2) { run = null; return; }
-      // extend the crossing 3.5 m along the path on both sides, so the bridge lands on dry ground
-      const first = run[0], last = run[run.length - 1];
-      const i0 = samples.indexOf(first), i1 = samples.indexOf(last);
-      let j0 = Math.max(0, i0 - 7), j1 = Math.min(samples.length - 1, i1 + 7);
-      const ground = q => heightRaw(q[0], q[1], false);
-      const deckH = Math.max(ground(samples[j0]), ground(samples[j1]), waterLevel((first[0] + last[0]) / 2, (first[1] + last[1]) / 2) + 0.5) - 0.1;
-      // make it longer until both ends rest on the bank: further along the path, then straight on past its end
-      while (j0 > 0 && i0 - j0 < 40 && ground(samples[j0]) < deckH - 0.12) j0--;
-      while (j1 < samples.length - 1 && j1 - i1 < 40 && ground(samples[j1]) < deckH - 0.12) j1++;
-      const pts = samples.slice(j0, j1 + 1);
-      const reachBank = (end, prev, add) => {
-        const dx = end[0] - prev[0], ds = end[1] - prev[1], l = Math.hypot(dx, ds) || 1;
-        for (let k = 1, q = end; k <= 24 && ground(q) < deckH - 0.12; k++) { q = [end[0] + dx / l * 0.5 * k, end[1] + ds / l * 0.5 * k, end[2]]; add(q); }
-      };
-      if (pts.length >= 2) { reachBank(pts[0], pts[1], q => pts.unshift(q)); reachBank(pts[pts.length - 1], pts[pts.length - 2], q => pts.push(q)); }
-      // split into straight spans wherever the path turns by more than ~8°
-      const spans = []; let a = 0;
-      const head = (i, j) => Math.atan2(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]);
-      for (let k = 2; k < pts.length; k++) {
-        const h0 = head(a, a + 1), h1 = head(k - 1, k);
-        let dh = Math.abs(h1 - h0); if (dh > Math.PI) dh = 2 * Math.PI - dh;
-        if (dh > 0.14 && k - 1 - a >= 2) { spans.push([a, k - 1]); a = k - 1; }
-      }
-      spans.push([a, pts.length - 1]);
-      const w = Math.max(2.4, f.w + 0.4);
-      for (const [i, j] of spans) {
-        const A = pts[i], Bp = pts[j], dx = Bp[0] - A[0], ds = Bp[1] - A[1];
-        const len = Math.hypot(dx, ds) + 0.4, ang = Math.atan2(dx, ds), x = (A[0] + Bp[0]) / 2, bs = (A[1] + Bp[1]) / 2;  // +0.4: spans overlap at the joints
-        const g = new THREE.Group();
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.15, len), wood); deck.castShadow = deck.receiveShadow = true; g.add(deck);
-        for (const side of [-1, 1]) {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, len), wood); rail.position.set(side * w / 2, 0.95, 0); rail.castShadow = true; g.add(rail);
-          const nPost = Math.max(1, Math.round(len / 2.5));
-          for (let k = 0; k <= nPost; k++) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.0, 0.1), wood); post.position.set(side * w / 2, 0.5, -len / 2 + 0.2 + k * (len - 0.4) / nPost); post.castShadow = true; g.add(post); }
-        }
-        g.position.set(x, deckH, -bs); g.rotation.y = -ang;
-        world.add(g);
-        bridges.push({ x, s: bs, ang, len, w, h: deckH + 0.08, ends: [ground(A) - deckH, ground(Bp) - deckH] });
-      }
-      run = null;
-    };
-    for (const p of samples) { if (waterDist(p[0], p[1]) < 0.6) (run = run || []).push(p); else flush(); }
-    flush();
+function buildBridge() {   // where they go: planBridges in bridges.js
+  for (const b of bridges) {
+    const g = BRIDGE.model(b.w, b.len, 101 + bridges.indexOf(b));   // planks, beams and hand rails: see bridges.js
+    g.position.set(b.x, b.h - 0.08, -b.s); g.rotation.y = -b.ang;
+    world.add(g);
   }
 }
 function onBridge(x, s) { // returns the bridge under (x, s) or null
@@ -1038,6 +987,7 @@ const sfx = (() => {
   return {
     init: ctx,
     get muted() { return muted; },
+    get bus() { return ac && ac.state === 'running' && !muted ? { ac, out: master } : null; },      // for the birds (ambience.js)
     setMuted(m) {
       muted = m; try { localStorage.setItem('swissgolf.muted', m ? '1' : '0'); } catch (e) { }
       if (master) master.gain.setTargetAtTime(m ? 0 : 1, ac.currentTime, 0.02);
@@ -1072,6 +1022,8 @@ const game = {
   ball: new THREE.Vector3(), ballOnTee: true, prev: null, shot: null, shotStart: null,
   player: new THREE.Vector3(), yaw: 0, stamina: 1, exhausted: false, scores: {}, swingT: 0, resultT: 0, pending: null, mapBig: false,
 };
+// what is shown right now – while watching somebody else play over Wi-Fi (mode 'watch') it is their mode (netgame.js)
+const vmode = () => game.mode === 'watch' ? game.wmode : game.mode;
 const keys = {};
 const $ = id => document.getElementById(id);
 const fmt = m => m >= 10 ? Math.round(m) + ' m' : m.toFixed(1) + ' m';
@@ -1093,7 +1045,7 @@ function startHole(tee = game.tee, how = 'tee') {
   randomWind();
   if (game.mode === 'cart' && how === 'tee') exitCart();
   if (['aim', 'charge', 'down', 'flight', 'result', 'holed', 'penalty'].includes(game.mode)) game.mode = 'walk';
-  game.shot = null; game.penalty = null;
+  game.shot = null; game.penalty = null; game.drop = null; DROP.reset();
   if (PLAYERS.length) playersStartHole(how);            // every player: ball on their tee, positions, carts, honour
   else { const t0 = COURSE.teeSpots[game.tee] || Object.values(COURSE.teeSpots)[0]; game.ball.set(t0.x, 0, -t0.s); game.ballOnTee = true; game.strokes = 0; game.prev = null; }
   const ts = COURSE.teeSpots[game.tee] || Object.values(COURSE.teeSpots)[0];
@@ -1128,7 +1080,7 @@ function enterAim() {
   const lie = game.ballOnTee ? S_TEE : lieAt(game.ball.x, game.ball.z);
   game.club = game.recClub = autoClub(lie);
   // long shot: default aim at the middle of the fairway at the club's carry distance
-  const dPin = distToPin(game.ball.x, game.ball.z), carry = CARRY[game.club] * SURF[lie].spd;
+  const dPin = distToPin(game.ball.x, game.ball.z), carry = CARRY[game.club] * lieCarryF(lie);   // p14 hit quality
   if (!CLUBS[game.club].putter && dPin > carry * 1.1) {
     const [ax, as] = aimAlongHole(game.ball.x, -game.ball.z, carry * 0.97);
     game.aimYaw = yawTo(game.ball.x, game.ball.z, ax, -as);
@@ -1155,7 +1107,7 @@ function autoClub(lie) {
   let best = CLUBS.length - 2;
   for (let i = 0; i < CLUBS.length - 1; i++) {
     if (i === 0 && lie !== S_TEE) continue;
-    if (CARRY[i] * SURF[lie].spd <= d + 6) { best = i; break; }
+    if (CARRY[i] * lieCarryF(lie) <= d + 6) { best = i; break; }
   }
   if (lie === S_BUNKER && best > 8) best = 11;
   return best;
@@ -1190,6 +1142,7 @@ function launch() {
     if (typeof spawnSandSpray === 'function') spawnSandSpray(game.ball.x, game.ball.z, t.x, t.z, game.power);   // sand flies out in the shot direction
   }
   const st = launchState(game.ball, game.club, Math.max(0.02, game.power), game.aimYaw, lie, true);
+  turfShot(st, lie);                                  // divot (ambience.js)
   const P = game.practice ? null : activePlayer();
   // what a mulligan restores: the stroke count, the player's statistics and the spot the shot was played from
   game.mullSnap = P ? { stats: { ...P.stats }, strokes: game.strokes - 1, prev: { ...game.prev }, cur: CUR } : null;
@@ -1258,6 +1211,8 @@ const LIE_PREF = { [S_FAIR]: 5, [S_FRINGE]: 4, [S_SEMI]: 4, [S_TEE]: 3, [S_ROUGH
 function reliefOptions(p) {
   const pinS = -pin.z, cx = p.cross.x, cs = -p.cross.z, dCross = Math.hypot(cx - pin.x, cs - pinS), opts = {};
   opts.sd = { x: game.prev.x, z: game.prev.z, onTee: game.prev.onTee, strokes: 1 };
+  // the ball is dropped by the player in the area drawn by drop.js – except on the tee (teed up) and on a green (placed)
+  if (!game.prev.onTee && lieAt(game.prev.x, game.prev.z) !== S_GREEN) opts.sd.area = DROP.areas.previous(game.prev);
   if (p.kind === 'water') {
     // back-on-the-line: keep the crossing point between the hole and the drop, any distance back
     let ux = cx - pin.x, us = cs - pinS; const ul = Math.hypot(ux, us) || 1; ux /= ul; us /= ul;
@@ -1272,6 +1227,9 @@ function reliefOptions(p) {
       if (v > bv) { bv = v; best = { x, z: -s, strokes: 1 }; }
     }
     if (best) opts.lateral = best;
+    const aLat = DROP.areas.lateral(p.cross), aLine = DROP.areas.line(p.cross);
+    if (aLat) opts.lateral = { x: aLat.x, z: aLat.z, strokes: 1, area: aLat };
+    if (aLine) opts.line = { x: aLine.x, z: aLine.z, strokes: 1, area: aLine };
   } else {
     // Model Local Rule E-5: 2 strokes; drop near the fairway reference point (fairway spot as far from the hole as where the ball went out)
     const D = Math.hypot(cx - pin.x, cs - pinS); let best = null, bd = 1e9;
@@ -1280,20 +1238,21 @@ function reliefOptions(p) {
       if (k < 0 || CLS[k] !== S_FAIR || !reliefSpotOK(x, s)) continue;
       const d = Math.hypot(x - cx, s - cs); if (d < bd) { bd = d; best = { x, z: -s, strokes: 2 }; }
     }
-    if (best && bd < 120) opts.e5 = best;
+    if (best && bd < 120) { opts.e5 = best; best.area = DROP.areas.e5(p.cross, best); }
   }
   return opts;
 }
 function takeRelief(o, label) {
   game.strokes += o.strokes;
   if (activePlayer()) activePlayer().stats.penalties += o.strokes;
-  game.ball.set(o.x, 0, o.z); game.ballOnTee = !!o.onTee; placeBallMesh();
+  if (o.area) DROP.begin(o.area); else { game.ball.set(o.x, 0, o.z); game.ballOnTee = !!o.onTee; placeBallMesh(); }
   game.penalty = null; ui.hideCard();
   game.mode = 'walk'; pose.mode = 'walk';
   game.player.set(golfer.root.position.x, 0, golfer.root.position.z);
   game.yaw = yawTo(game.player.x, game.player.z, game.ball.x, game.ball.z); camSnap = true;
   trail.material.opacity = 0.35;
-  showMsg(`${label}<small>${o.strokes} penalty stroke${o.strokes > 1 ? 's' : ''} · you play your ${ordinal(game.strokes + 1)} shot</small>`, 3);
+  if (o.area) showMsg(`${label}<small>${o.strokes} penalty stroke${o.strokes > 1 ? 's' : ''} · drop a new ball in the marked area</small>`, 4);
+  else showMsg(`${label}<small>${o.strokes} penalty stroke${o.strokes > 1 ? 's' : ''} · you play your ${ordinal(game.strokes + 1)} shot</small>`, 3);
   updateHUD();
 }
 // Mulligan (casual play): the last shot doesn't count – the ball goes back to where it was played, no penalty
@@ -1407,7 +1366,7 @@ function drawMap() {
   if (game.mode === 'aim' || game.mode === 'charge') {
     const pr = game.pred; if (pr) { const [bx, by] = P(game.ball.x, game.ball.z), [lx, ly] = P(pr.x, pr.z); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(lx, ly); ctx.stroke(); ctx.beginPath(); ctx.arc(lx, ly, 4, 0, 7); ctx.stroke(); }
   }
-  if (game.shot && game.mode === 'flight') { const [x, y] = P(game.shot.x, game.shot.z); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }
+  if (game.shot && vmode() === 'flight') { const [x, y] = P(game.shot.x, game.shot.z); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }
   const rot = Math.atan2(MAPT.dx, MAPT.ds);   // map "up" heading
   // carts (with their numbers)
   for (const c of CARTS) {
@@ -1423,11 +1382,12 @@ function drawMap() {
     const [bx, by] = P(b.x, b.z);
     ctx.fillStyle = '#fff'; ctx.strokeStyle = p ? p.col.css : '#000'; ctx.lineWidth = active ? 2 : 1.5; ctx.beginPath(); ctx.arc(bx, by, active ? 3.4 : 2.8, 0, 7); ctx.fill(); ctx.stroke();
   }
+  DROP.drawMap(ctx, P);                                   // dropping area after a penalty
   // golfers: arrows in their colours (players sitting in a cart are shown by the cart)
   for (const p of (list || [null])) {
     const active = !p || p.i === CUR;
     if (p ? p.inCart && !active : false) continue;
-    if (active && game.mode === 'cart') continue;
+    if (active && vmode() === 'cart') continue;
     const fig = p ? p.fig : golfer, gp = fig.root.position, [gx, gy] = P(gp.x, gp.z), yaw = fig.root.rotation.y;
     ctx.save(); ctx.translate(gx, gy); ctx.rotate(-yaw + Math.PI - rot);
     ctx.globalAlpha = active ? 1 : 0.8;
@@ -1443,16 +1403,19 @@ addEventListener('keydown', e => {
   if (e.repeat && !e.code.startsWith('Arrow')) return;
   keys[e.code] = true;
   if (uiKey(e)) return;
-  if (game.mode === 'intro') return;
+  if (game.mode === 'intro' || DROP.busy()) return;
   if (e.code === 'KeyR' && game.mode === 'walk') {          // R: rake the sand (restarting a hole is in the menu now)
     if (game.rake >= 0) startRaking(); else if (typeof nearRake === 'function' && nearRake()) showMsg('Pick up the rake first<small>press E</small>', 1.4);
     return;
   }
   if (e.code === 'KeyG' && !e.repeat && !['intro', 'penalty', 'holed'].includes(game.mode)) toggleGreenRead();
+  if (e.code === 'KeyJ' && NETG.on()) NETG.jump();
+  if (e.code === 'KeyT' && NETG.on()) NETG.toggleWatch();
   if (e.code === 'KeyM') ui.toggleMap();
   if (e.code === 'KeyN') sfx.setMuted(!sfx.muted);
   if (e.code === 'Space') {
-    if (game.mode === 'walk' && nearBall() && game.rake >= 0) showMsg('Put the rake down first<small>press E</small>', 1.6);
+    if (DROP.key()) { }                                      // penalty: drop the new ball
+    else if (game.mode === 'walk' && nearBall() && game.rake >= 0) showMsg('Put the rake down first<small>press E</small>', 1.6);
     else if (game.mode === 'walk' && nearBall() && !game.swimming) { if (game.carry) showMsg('Put the balls down first<small>press E</small>', 1.6); else enterAim(); }
     else if (game.mode === 'walk' && typeof nearRangeBall === 'function' && nearRangeBall() >= 0) startRangePractice(nearRangeBall());
     else if (game.mode === 'walk' && typeof nearPuttBall === 'function' && nearPuttBall()) startPuttPractice();
@@ -1460,7 +1423,8 @@ addEventListener('keydown', e => {
     else if (game.mode === 'aim') { exitAim(); if (game.practice) cancelPractice(); }
   }
   if (e.code === 'KeyE') {
-    if (game.mode === 'walk' && game.rake >= 0) { if (!(game.rakeT > 0)) dropRake(); }     // put the rake down
+    if (BENCH.key()) { }                                     // sit down on a bench, stand up
+    else if (game.mode === 'walk' && game.rake >= 0) { if (!(game.rakeT > 0)) dropRake(); }     // put the rake down
     else if (game.mode === 'walk' && !game.carry && typeof nearRake === 'function' && nearRake()) pickUpRake(nearRake());
     else if (game.mode === 'walk' && typeof practiceInteract === 'function' && practiceInteract()) { }   // balls: machine, tee, putting green, put down
     else if (game.mode === 'walk' && nearCart() && game.rake >= 0) showMsg('Put the rake down first', 1.4);
@@ -1488,8 +1452,8 @@ document.addEventListener('visibilitychange', () => { for (const k in keys) keys
 function changeClub(d) { selectClub(clamp(game.club + d, 0, CLUBS.length - 1)); }
 function selectClub(i) { game.club = i; positionGolferAtBall(); updateHUD(); }
 const ADDRESS_R = 1.3;      // Space takes the stance only right at the ball (Space also runs)
-function nearBall() { return Math.hypot(game.player.x - game.ball.x, game.player.z - game.ball.z) < ADDRESS_R; }
-function nearOtherBall() { return PLAYERS.find(p => p.i !== CUR && !p.holed && !p.ballOnTee && Math.hypot(game.player.x - p.ball.x, game.player.z - p.ball.z) < ADDRESS_R) || null; }
+function nearBall() { return !game.drop && Math.hypot(game.player.x - game.ball.x, game.player.z - game.ball.z) < ADDRESS_R; }
+function nearOtherBall() { return PLAYERS.find(p => p.i !== CUR && !p.holed && !p.ballOnTee && !p.drop && Math.hypot(game.player.x - p.ball.x, game.player.z - p.ball.z) < ADDRESS_R) || null; }
 canvas.addEventListener('mousemove', e => { if (game.mode === 'cart') cartMouseLook(e); }); // cart: drag to look around
 // Aiming: press and drag (mouse, finger or pen) – sideways turns the aim. Not tied to where the pointer is.
 let aimDrag = null;
@@ -1536,14 +1500,15 @@ function updateWalk(dt) {
   if (pDepth > 0.05 && !game.inWater) sfx.splash();
   game.inWater = pDepth > 0.05; game.swimming = swim;
   const stick = typeof TOUCH !== 'undefined' ? TOUCH.walk() : null;      // touch joystick (analog)
-  const wantsRun = (runKeyHeld() && keys.ArrowUp || (stick && stick.run)) && !wade;
+  const sits = BENCH.seated();                               // on a bench: only look around
+  const wantsRun = (runKeyHeld() && keys.ArrowUp || (stick && stick.run)) && !wade && !sits;
   const run = wantsRun && !game.exhausted && game.stamina > 0;
   if (run) { game.stamina -= dt / 7; if (game.stamina <= 0) { game.stamina = 0; game.exhausted = true; showMsg('Out of breath!<small>Walk a bit to recover</small>', 1.6); } }
   else game.stamina = Math.min(1, game.stamina + dt / (keys.ArrowUp || keys.ArrowDown || stick ? 12 : 5));
   if (game.exhausted && game.stamina >= 0.35) game.exhausted = false;
-  const busy = game.rakeT > 0;                               // raking: stand still until the strokes are done
+  const busy = game.rakeT > 0 || DROP.busy();                // raking or dropping a ball: stand still until the strokes are done
   const turn = busy ? 0 : clamp((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0) + (stick ? stick.turn : 0), -1, 1);
-  const mv = busy ? 0 : clamp((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0) + (stick ? stick.mv : 0), -0.6, 1);
+  const mv = busy || sits ? 0 : clamp((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0) + (stick ? stick.mv : 0), -0.6, 1);
   game.yaw += turn * dt * (run ? 2.0 : 1.7);
   const speed = mv * (swim ? 0.9 : (run ? 5.2 : game.exhausted ? 1.15 : 1.45) * (1 - 0.55 * clamp(pDepth / 1.0, 0, 1)));
   game.running = run && Math.abs(mv) > 0;
@@ -1578,12 +1543,12 @@ function updateWalk(dt) {
   const lk = new THREE.Vector3(game.player.x + fx * 6, gy + 1.2, game.player.z + fz * 6);
   setCam(cp, lk, 1 - Math.exp(-dt * 5));
   // prompt
-  const d = Math.hypot(game.player.x - game.ball.x, game.player.z - game.ball.z);
+  const d = game.drop ? DROP.dist() : Math.hypot(game.player.x - game.ball.x, game.player.z - game.ball.z);
   const pr = $('prompt');
-  pr.style.display = 'block';
+  pr.style.display = game.drop && d < 3 ? 'none' : 'block';   // at the dropping area the help bar takes this place
   const gHint = greenReadAvailable() ? ` · <b>G</b> ${GREENREAD.on ? 'hide' : 'read'} the green` : '';
   // (what can be done right here is shown big by updateActions; this line is just the status)
-  pr.innerHTML = `${game.ballOnTee ? `Hole ${COURSE.number} tee` : 'Your ball'}: <b>${fmt(d)}</b>${game.running ? ' · <b style="color:#7fd3ff">running</b>' : ''}`;
+  pr.innerHTML = `${game.ballOnTee ? `Hole ${COURSE.number} tee` : game.drop ? 'Dropping area' : 'Your ball'}: <b>${fmt(d)}</b>${game.running ? ' · <b style="color:#7fd3ff">running</b>' : ''}`;
   const sb = $('stamina'); sb.style.display = game.stamina < 1 || run ? 'block' : 'none';
   $('stamFill').style.width = (game.stamina * 100).toFixed(1) + '%';
   $('stamFill').style.background = game.exhausted ? '#e53935' : game.stamina < 0.3 ? '#fb8c00' : '#4fc3f7';
@@ -1670,6 +1635,7 @@ function updateFlight(dt) {
     if (ev) {
       if (ev.type === 'bounce') {
         if (ev.speed > 2) sfx.thud(ev.speed);
+        turfLanding(st, ev);                            // pitch mark (ambience.js)
         if (ev.surf === S_BUNKER && ev.speed > 1.5 && !st.pitted) { st.pitted = true; addSandDecal('pits', st.x, st.z, Math.random() * 6.28, clamp(ev.speed / 9, 0.7, 1.5)); }
         continue;
       }
@@ -1720,7 +1686,7 @@ function ballCamRect() {
   return { x: 16, y: 16, w, h };       // CSS pixels from the bottom left
 }
 function renderBallCam() {
-  const show = BALLCAM.active && !document.body.classList.contains('scenic') && (game.mode === 'flight' || game.mode === 'result' || game.mode === 'holed');
+  const show = BALLCAM.active && !document.body.classList.contains('scenic') && ['flight', 'result', 'holed'].includes(vmode());
   if (!BALLCAM.el) {
     BALLCAM.el = document.createElement('div'); BALLCAM.el.id = 'ballCam';
     BALLCAM.el.innerHTML = '<span class="bc-tag">BALL CAM</span><span class="bc-dist"></span>';
@@ -1730,10 +1696,26 @@ function renderBallCam() {
   if (!show) return;
   const r = ballCamRect(), cam = BALLCAM.cam, st = game.shot;
   Object.assign(BALLCAM.el.style, { left: r.x + 'px', bottom: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
-  const bx = game.mode === 'flight' ? st.x : ballMesh.position.x, bz = game.mode === 'flight' ? st.z : ballMesh.position.z;
+  const bx = vmode() === 'flight' ? st.x : ballMesh.position.x, bz = vmode() === 'flight' ? st.z : ballMesh.position.z;
   BALLCAM.el.lastChild.textContent = fmt(Math.hypot(bx - BALLCAM.from.x, bz - BALLCAM.from.z));
   cam.aspect = r.w / r.h; cam.updateProjectionMatrix();
   cam.position.copy(BALLCAM.pos); cam.lookAt(BALLCAM.look);
+  // p15 ball-cam arrow: a bobbing arrow points down at the ball so it is easy to spot in the inset
+  if (!BALLCAM.arrow) {
+    BALLCAM.arrow = document.createElement('div'); BALLCAM.arrow.className = 'bc-arrow';
+    BALLCAM.arrow.innerHTML = '<svg viewBox="0 0 24 30" width="22" height="28"><path d="M5 1h14v13h4L12 29 1 14h4z" fill="#ffeb3b" stroke="#222" stroke-width="2" stroke-linejoin="round"/></svg>';
+    BALLCAM.el.insertBefore(BALLCAM.arrow, BALLCAM.el.firstChild);      // first child: the distance label stays lastChild
+  }
+  {
+    const by = vmode() === 'flight' ? st.y : ballMesh.position.y;
+    cam.updateMatrixWorld(); const v = new THREE.Vector3(bx, by + BR, bz).project(cam);
+    const on = v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2;
+    BALLCAM.arrow.style.display = on ? 'block' : 'none';
+    if (on) {
+      const px = clamp((v.x + 1) / 2 * r.w, 12, r.w - 12), py = clamp((1 - v.y) / 2 * r.h, 34, r.h - 2);
+      BALLCAM.arrow.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+    }
+  }
   // things that travel with the viewer
   const cloudAt = cloudMesh ? cloudMesh.position.clone() : null;
   if (cloudMesh) cloudMesh.position.copy(cam.position);
@@ -1772,13 +1754,13 @@ function updateActions() {
   if (m === 'walk' && game.swimming) items = [['ARROWS', 'Swim back to the shore']];
   else if (m === 'walk' && game.rake >= 0) items = game.rakeT > 0 ? [['', 'Raking…']] : [['R', 'Rake the sand'], ['E', 'Put the rake down']];
   else if (m === 'walk') {
-    items = typeof practiceActions === 'function' ? practiceActions() : null;
+    items = BENCH.actions() || DROP.actions() || (typeof practiceActions === 'function' ? practiceActions() : null);
     if (!items && !game.carry && typeof nearRake === 'function' && nearRake() && !nearBall()) items = [['E', 'Pick up the rake']];
     if (!items) {
       const ob = nearOtherBall(), oc = nearOtherCart();
       if (nearBall()) items = [['SPACE', 'Address the ball']].concat(greenReadAvailable() ? [['G', GREENREAD.on ? 'Hide the slope' : 'Read the green']] : []);
       else if (ob) items = [['', `Not your ball – it belongs to ${ob.name}`]];
-      else if (nearCart()) items = CART.broken ? [['', CART.flooded ? 'The cart drowned – you have to walk' : 'The cart is broken down – you have to walk']] : [['E', 'Get in the golf cart']];
+      else if (nearCart()) items = NETG.on() ? NETG.cartActions() : CART.broken ? [['', CART.flooded ? 'The cart drowned – you have to walk' : 'The cart is broken down – you have to walk']] : [['E', 'Get in the golf cart']];
       else if (oc) items = [['', `That's cart ${oc.num} – your clubs are on cart ${CART.num}`]];
     }
     // standing still with nothing to do here: show how to walk and run (gone as soon as the golfer moves)
@@ -1792,7 +1774,8 @@ function updateActions() {
     raised = true;
     items = [['DRAG', 'Drag to aim'], ['SPACE', 'Step away']].concat(greenReadAvailable() ? [['G', GREENREAD.on ? 'Hide the slope' : 'Read the green']] : []);
   } else if (m === 'flight' && game.shot && game.shot.mode === 'roll' && !game.shot.drive) items = [['SPACE', 'Hold to fast-forward']];
-  ui.actions(items, raised, m === 'cart');
+  if (NETG.on()) items = NETG.actions(items);
+  ui.actions(items, raised, m === 'cart' || m === 'watch' || (m === 'walk' && !!game.drop));   // small help bar while dropping: the ground stays visible
 }
 
 const clock = new THREE.Clock();
@@ -1801,7 +1784,7 @@ function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
   tAll += dt;
-  updateSky(dt); updateVegetation(dt); updateTreeLOD(dt); if (typeof updatePracticeVisuals === 'function' && game.mode !== 'intro') updatePracticeVisuals(); if (typeof updateWildlife === 'function') updateWildlife(dt); if (typeof updateCartFx === 'function') updateCartFx(dt); if (CLUB) { CLUBHOUSE.updateFlag(CLUB.group, wind.x, wind.z, tAll); updateGuests(dt); } animateFlags(dt); updateEffects(dt); if (game.mode !== 'intro') updateGreenRead(dt);
+  updateSky(dt); updateVegetation(dt); updateTreeLOD(dt); if (typeof updatePracticeVisuals === 'function' && game.mode !== 'intro') updatePracticeVisuals(); if (typeof updateWildlife === 'function') updateWildlife(dt); if (typeof updateCartFx === 'function') updateCartFx(dt); if (CLUB) { CLUBHOUSE.updateFlag(CLUB.group, wind.x, wind.z, tAll); updateGuests(dt); } animateFlags(dt); updateEffects(dt); updateAmbience(dt); if (game.mode !== 'intro') updateGreenRead(dt);
   if (game.mode === 'intro' && !document.getElementById('menu').classList.contains('hidden')) return;   // front page covers the screen
   if (game.mode === 'intro') { // slow fly-over around the course
     const a = tAll * 0.035;
@@ -1814,7 +1797,9 @@ function frame() {
   wind.x = wind.base.x * (1 + 0.15 * Math.sin(tAll * 0.7) + 0.1 * Math.sin(tAll * 1.9));
   wind.z = wind.base.z * (1 + 0.15 * Math.sin(tAll * 0.6 + 1) + 0.1 * Math.sin(tAll * 2.3));
 
+  if (NETG.on()) NETG.tick(dt);                              // playing over Wi-Fi: what came in, whose turn it is
   switch (game.mode) {
+    case 'watch': NETG.watch(dt); break;
     case 'cart': updateCart(dt); $('stamina').style.display = 'none'; game.stamina = Math.min(1, game.stamina + dt / 5); game.exhausted = game.exhausted && game.stamina < 0.35; aimRing.visible = powRing.visible = aimLine.visible = aimArrow.visible = false; break;
     case 'walk': updateWalk(dt); if (typeof updateRake === 'function') updateRake(dt); aimRing.visible = powRing.visible = aimLine.visible = aimArrow.visible = false; break;
     case 'aim': updateAim(dt); $('prompt').style.display = 'none'; break;
@@ -1836,18 +1821,20 @@ function frame() {
       break;
     case 'holed': updateFollow(dt); $('prompt').style.display = 'none'; break;
   }
-  if (game.mode !== 'cart') updateGolfer();
+  DROP.update(dt);
+  if (NETG.on()) NETG.late();
+  if (vmode() !== 'cart') updateGolfer();
   updateOccupants();      // players sitting in carts
   // ball beacons in the players' colours (help finding the balls from afar)
   if (PLAYERS.length) updateBeacons();
   else { const dB = camera.position.distanceTo(game.ball); beacon.visible = (game.mode === 'walk' || game.mode === 'cart') && dB > 12; beacon.position.set(game.ball.x, game.ball.y + 7, game.ball.z); beacon.scale.set(Math.max(1, dB / 40), 1, Math.max(1, dB / 40)); }
   if (game.mode !== 'walk' && game.mode !== 'cart') $('stamina').style.display = 'none';
   // sun shadow follows the action
-  const focus = game.mode === 'flight' && !BALLCAM.active ? ballMesh.position : game.mode === 'cart' ? CART.group.position : golfer.root.position;
+  const focus = vmode() === 'flight' && !BALLCAM.active ? ballMesh.position : vmode() === 'cart' ? CART.group.position : golfer.root.position;
   placeShadow(focus);
   waterNormal.offset.x += dt * (0.002 + wind.x * 0.0015); waterNormal.offset.y -= dt * (0.003 + wind.z * 0.0015);
   updateWindHUD();
-  if (game.mode === 'walk' || game.mode === 'flight' || game.mode === 'cart') $('toPin').textContent = fmt(distToPin(game.mode === 'flight' ? game.shot.x : game.ball.x, game.mode === 'flight' ? game.shot.z : game.ball.z));
+  if (['walk', 'flight', 'cart'].includes(vmode())) $('toPin').textContent = fmt(distToPin(vmode() === 'flight' ? game.shot.x : game.ball.x, vmode() === 'flight' ? game.shot.z : game.ball.z));
   if (typeof HUD !== 'undefined') HUD.frame();             // flag distance, height to the hole, lie icon
   drawMap();
   updatePinLabel(); updateAimCursor(); updateActions(); $('speedo').classList.toggle('hidden', game.mode !== 'cart');
@@ -1861,12 +1848,12 @@ function updatePinLabel() {
   _pv.set(pin.x, Hw(pin.x, pin.z) + 2.6, pin.z);
   const dCam = camera.position.distanceTo(_pv);
   _pv.project(camera);
-  if (game.mode === 'holed' || game.mode === 'intro' || dCam < 25 || _pv.z > 1 || Math.abs(_pv.x) > 1.1 || Math.abs(_pv.y) > 1.1) { el.style.display = 'none'; return; }
+  if (vmode() === 'holed' || game.mode === 'intro' || dCam < 25 || _pv.z > 1 || Math.abs(_pv.x) > 1.1 || Math.abs(_pv.y) > 1.1) { el.style.display = 'none'; return; }
   el.style.display = 'block';
   el.style.left = ((_pv.x * 0.5 + 0.5) * innerWidth) + 'px';
   el.style.top = ((-_pv.y * 0.5 + 0.5) * innerHeight) + 'px';
   el.style.setProperty('--pc', '#' + PIN_COL[pin.pos].toString(16).padStart(6, '0'));
-  const bp = game.mode === 'flight' ? game.shot : game.ball;
+  const bp = vmode() === 'flight' ? game.shot : game.ball;
   $('pinDist').textContent = fmt(distToPin(bp.x, bp.z));
 }
 
@@ -1881,7 +1868,7 @@ async function build() {
   await loadCartModel();
   ui.loading('Laying out the course…', 0.3); await new Promise(r => setTimeout(r, 20));
   initCourse(); setHole(HOLE_NOS[0]);
-  const steps = [prepClubhouse, prepRange, buildTerrain, buildWater, buildBridge, buildPaths, buildRails, buildBuildings, buildRange, buildTrees, buildVegetation, buildWildlife, buildTeeMarkers, buildStakes, buildBunkers, buildLandscape, buildFlags, buildCart];
+  const steps = [planBridges, prepClubhouse, prepRange, buildTerrain, buildWater, buildBridge, buildPaths, buildRails, buildBuildings, buildRange, buildTrees, buildVegetation, buildWildlife, buildTeeMarkers, buildStakes, buildBunkers, buildLandscape, buildFlags, buildCart];
   for (let i = 0; i < steps.length; i++) {
     const f = steps[i], t = performance.now();
     ui.loading('Building the course… (' + f.name.replace('build', '').toLowerCase() + ')', 0.35 + 0.6 * i / steps.length);

@@ -771,6 +771,8 @@ const LESBOIS = (() => {
     // outbuildings in their own frames (OSM footprints)
     const minY = (g, pts) => Math.min(...pts.map(([u, v]) => yAt(u, v)));
     const sh = sub(ROOT, SHED.u, SHED.v, SHED.a * 180 / Math.PI); sh.position.y = padLevel() - H0; B = new Batch(); rangeShed(B); finish(B, sh);
+    for (let k = 0; k < NBAY; k++) { const p = 0.1 + k * BAY + BAY / 2;                 // the benches at the back of the bays: solid, two seats each
+      BENCH.add(sh.matrixWorld, p, FLOOR - 0.02, -0.55, -1, 0.9, 0.2, true); addSolidBox(sh.matrixWorld, p - 0.9, p + 0.9, -0.75, -0.35, 0, 0.47, 'furniture'); }
     if (typeof makeBallMachine === 'function') drivingRange(sh, rangeMats());
     fences(ROOT);
     const ki = sub(ROOT, -37.9, 91.5, -28.7); ki.position.y = yAt(-35, 92.5) + 0.0; B = new Batch(); kiosk(B); finish(B, ki);

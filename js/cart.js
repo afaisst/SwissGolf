@@ -231,7 +231,13 @@ function buildCartSimple() {
 // ---------- rear-view mirror ----------
 // A small mirror hangs from the roof above the windscreen. In the first-person view a second camera looks backwards
 // from the driver's head and paints its picture (flipped left / right, like a mirror) onto the glass.
-const MIRROR = { rt: null, cam: null, mat: null, cart: null, n: 0 };
+// That draws the course a second time, so it only happens while the cart rolls backwards (and a moment longer, so the
+// picture does not flicker when shunting); otherwise the glass is plain grey.
+const MIRROR = { rt: null, cam: null, mat: null, cart: null, n: 0, until: 0, REV: -0.15, LINGER: 1200 };   // m/s, ms
+function mirrorOff() {
+  if (MIRROR.cart && MIRROR.cart.mirror) MIRROR.cart.mirror.material = MIRROR.cart.mirror.userData.plain;
+  MIRROR.cart = null; MIRROR.until = 0;
+}
 function addMirror(g, y, z) {
   const m = new THREE.Group(); m.position.set(0, y, z);
   const dark = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.55 });
@@ -244,7 +250,11 @@ function addMirror(g, y, z) {
 }
 function renderMirror() {
   const c = CART;
-  if (!c || !c.mirror || !c.group || game.mode !== 'cart' || c.view !== 'first' || document.body.classList.contains('scenic')) return;
+  if (!c || !c.mirror || !c.group || game.mode !== 'cart' || c.view !== 'first' || document.body.classList.contains('scenic')) { mirrorOff(); return; }
+  if (MIRROR.cart && MIRROR.cart !== c) mirrorOff();                      // the active player changed carts
+  const now = performance.now();
+  if (c.speed < MIRROR.REV) MIRROR.until = now + MIRROR.LINGER;
+  if (now >= MIRROR.until) { mirrorOff(); return; }
   if (!MIRROR.rt) {
     MIRROR.rt = new THREE.WebGLRenderTarget(448, 120);
     MIRROR.cam = new THREE.PerspectiveCamera(22, 448 / 120, 1.0, 4000);   // near plane 1 m: no view of the back of one's own head
@@ -252,10 +262,7 @@ function renderMirror() {
     const t = MIRROR.rt.texture; t.repeat.x = -1; t.offset.x = 1;         // mirrored left / right
     MIRROR.mat = new THREE.MeshBasicMaterial({ map: t });
   }
-  if (MIRROR.cart !== c) {                                                // the active player changed carts
-    if (MIRROR.cart && MIRROR.cart.mirror) MIRROR.cart.mirror.material = MIRROR.cart.mirror.userData.plain;
-    c.mirror.material = MIRROR.mat; MIRROR.cart = c;
-  }
+  if (MIRROR.cart !== c) { c.mirror.material = MIRROR.mat; MIRROR.cart = c; MIRROR.n = 0; }   // switched on: draw at once, no old picture
   if (MIRROR.n++ % 2) return;                                             // every other frame is plenty
   const cam = MIRROR.cam;
   c.group.updateMatrixWorld();
@@ -373,6 +380,7 @@ const CART_RULE_MSG = { bunker: 'Keep the cart out of the bunker', bridge: 'Cras
 const CART_CRASH = new Set(['tree', 'building', 'bridge', 'cart', 'edge']);
 
 function updateCart(dt) {
+  if (NETG.on() && NETG.rider()) { cartCamera(dt); return; }            // somebody else drives over Wi-Fi: netgame.js moves the cart
   const dead = CART.broken;                                   // a broken-down cart does not drive any more
   const stick = typeof TOUCH !== 'undefined' ? TOUCH.cart() : null;    // touch joystick: analog gas / brake and steering
   const thr = dead ? 0 : clamp((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0) + (stick ? stick.thr : 0), -1, 1);
@@ -425,12 +433,14 @@ function updateCart(dt) {
   for (const w of CART.wheels) w.rotation.x -= v / CART.WHEEL_R * dt;
   for (const p of CART.frontPivots) p.rotation.y = CART.steer;
   CART.steeringWheel.rotation.y = CART.steer * 2.2; // left = counter-clockwise, as seen by the driver
-  // camera
+  cartCamera(dt);
+}
+function cartCamera(dt) {
   if (CART.view === 'first') {
     CART.group.updateMatrixWorld();
     const H = CART.head, look = CART.look || 0, pitch = clamp(-0.16 + (CART.lookPitch || 0), -1.2, 0.9);
     // the eyes sit a little in front of the neck, so turning the head moves them on a small circle
-    const neck = CART.SEAT.clone().add(new THREE.Vector3(H.x, H.y, H.z));
+    const neck = CART.SEAT.clone().add(new THREE.Vector3(H.x, H.y, H.z)); if (NETG.on() && NETG.rider()) neck.x -= 2 * CART.SEAT.x;    // the seat on the right
     const eyeL = neck.add(new THREE.Vector3(-Math.sin(look) * 0.09, 0, 0.09 - Math.cos(look) * 0.09));
     const eye = eyeL.applyMatrix4(CART.group.matrixWorld);
     const q = CART.group.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch + H.pitch, look, H.roll, 'YXZ')));
@@ -443,9 +453,8 @@ function updateCart(dt) {
     setCam(cp, lk, 1 - Math.exp(-dt * 4));
   }
   // HUD prompt
-  const d = Math.hypot(CART.x - game.ball.x, CART.z - game.ball.z);
   $('prompt').style.display = 'none';      // the keys are in the big help bar, the speed on the dial
-  speedo(Math.abs(v) * 3.6);
+  speedo(Math.abs(CART.speed) * 3.6);
 }
 
 // ---------- driver's head: mouse look + inertia ----------
@@ -497,9 +506,10 @@ function enterCart() {
 function exitCart() {
   if (Math.abs(CART.speed) > 0.5) { showMsg('Stop the cart first', 1.2); return; }
   CART.speed = 0;
+  const side = NETG.on() && NETG.rider() ? -1 : 1;                       // a passenger gets out on the right
   CART.occ = CART.occ.filter(i => i !== CUR);
   if (document.pointerLockElement) document.exitPointerLock();
-  const fx = -Math.sin(CART.yaw), fz = -Math.cos(CART.yaw), lx = fz, lz = -fx; // left of the cart
+  const fx = -Math.sin(CART.yaw), fz = -Math.cos(CART.yaw), lx = fz * side, lz = -fx * side; // left of the cart
   const spots = [[lx * 1.3, lz * 1.3], [-lx * 1.3, -lz * 1.3], [fx * 2.2, fz * 2.2], [-fx * 2.3, -fz * 2.3]];
   let ok = spots[0];
   for (const s of spots) { const x = CART.x + s[0], z = CART.z + s[1]; if (Sw(x, z) !== S_WATER && !walkBlockedByTree(x, z)) { ok = s; break; } }

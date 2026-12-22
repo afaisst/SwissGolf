@@ -277,8 +277,13 @@ function buildRain() {
   rainMesh.frustumCulled = false; rainMesh.renderOrder = 10; rainMesh.visible = false;
   scene.add(rainMesh);
 }
-function setWindLevel(name) { WEATHER.wind = WIND_LEVELS[name] ? name : 'medium'; try { localStorage.setItem('swissgolf.wind', WEATHER.wind); } catch (e) { } }
-function randomWind() {
-  const [a, b] = WIND_LEVELS[WEATHER.wind].range, spd = a + Math.random() * (b - a), ang = Math.random() * Math.PI * 2;
+// Settings: applies at once, also during a round – a new strength from the same direction
+function setWindLevel(name) {
+  WEATHER.wind = WIND_LEVELS[name] ? name : 'medium'; try { localStorage.setItem('swissgolf.wind', WEATHER.wind); } catch (e) { }
+  blow(Math.atan2(wind.base.x, wind.base.z));
+}
+function randomWind() { blow(Math.random() * Math.PI * 2); }          // new hole: new direction and strength
+function blow(ang) {
+  const [a, b] = WIND_LEVELS[WEATHER.wind].range, spd = a + Math.random() * (b - a);
   wind.base.x = Math.sin(ang) * spd; wind.base.z = Math.cos(ang) * spd; wind.x = wind.base.x; wind.z = wind.base.z;
 }

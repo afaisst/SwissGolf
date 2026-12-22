@@ -637,10 +637,12 @@ const PEOPLE = (() => {
       });
       const drop = k * ((run ? 0.06 : 0.035) + 0.022 * (0.5 + 0.5 * Math.cos(2 * ph)));
       const lean = run ? 0.18 : 0.04;
-      torso(g, tmp(0, PELVIS_Y - drop, 0), qyx(-0.09 * k * Math.cos(ph), lean * 0.4), qyx(0.07 * k * Math.cos(ph), lean), qx(0.06 - lean * 0.5));
+      const dk = ps.drop ? ps.drop * ps.drop * (3 - 2 * ps.drop) : 0;      // dropping a ball (drop.js): bend down, left hand at knee height
+      torso(g, tmp(0, PELVIS_Y - drop - 0.2 * dk, -0.14 * dk), qyx(-0.09 * k * Math.cos(ph), lean * 0.4 + 0.45 * dk), qyx(0.07 * k * Math.cos(ph) + 0.15 * dk, lean + 0.8 * dk), qx(0.06 - lean * 0.5 + 0.6 * dk));
       legs(g, feet, [tmp(0.1, 0, 1), tmp(-0.1, 0, 1)]);
       const sw = (run ? 0.7 : 0.38) * k * Math.cos(ph);
       armFK(g, 0, -sw, run ? 1.0 : 0.2 + 0.15 * Math.max(0, -sw), 0.15);
+      if (dk > 0.01) armIK(g, 0, tmp(0.27, 0.8, 0.12).lerp(tmp(0.42, 0.6, 0.45), dk), tmp(0.6, -0.4, -0.6));
       const hR = armFK(g, 1, sw * 0.6, run ? 0.9 : 0.25 + 0.1 * Math.max(0, sw), 0.05);
       if (ps.rake) {                    // both hands on the rake handle (top hand right, lower hand left)
         const top = ps.rake.top, lo = top.clone().lerp(ps.rake.R, 0.3).add(tmp(0.07, 0, 0));

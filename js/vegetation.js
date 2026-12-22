@@ -1,7 +1,7 @@
 // SwissGolf – tall grass and wildflowers in the rough (instanced, swaying in the wind) and tee markers
 'use strict';
 
-const VEG = { grassMat: null, flowerMat: null, uniforms: { uTime: { value: 0 }, uWind: { value: new THREE.Vector2() } }, density: 1 };
+const VEG = { grassMat: null, flowerMat: null, uniforms: { uTime: { value: 0 }, uWind: { value: new THREE.Vector2() } }, density: 1, built: false, sets: new Map() };   // sets: density -> group of meshes
 try { VEG.density = +(localStorage.getItem('swissgolf.grass') ?? 1); } catch (e) { }
 
 function makeTuftTexture() {
@@ -83,9 +83,18 @@ function crossedQuads(n, w, h, uvx0 = 0, uvx1 = 1) {
   return g;
 }
 
+// Settings: applies at once, also during a round. Each density is planted once and then only shown / hidden.
+function setGrassDensity(d) {
+  VEG.density = d;
+  if (!VEG.built) return;                                            // course still loading: buildVegetation picks it up
+  for (const g of VEG.sets.values()) g.visible = false;
+  if (VEG.sets.has(d)) VEG.sets.get(d).visible = true; else buildVegetation();
+}
 function buildVegetation() {
+  VEG.built = true;
   if (!VEG.grassMat) { VEG.grassMat = swayMaterial(makeTuftTexture()); VEG.flowerMat = swayMaterial(makeFlowerTexture()); }
   if (VEG.density <= 0) return;
+  const set = new THREE.Group(); VEG.sets.set(VEG.density, set); world.add(set);
   const r = mulberry32(1234);
   const tufts = [], flowers = [];
   const step = 1.25 / Math.sqrt(VEG.density);
@@ -132,13 +141,13 @@ function buildVegetation() {
   const grassGeo = crossedQuads(3, 0.9, 1);
   const gm = new THREE.InstancedMesh(grassGeo, VEG.grassMat, tufts.length);
   tufts.forEach(([x, s, h, a], i) => { q.setFromAxisAngle(up, a); m.compose(p.set(x, heightAt(x, s) - 0.03, -s), q, sc.set(0.45 + h * 1.2, h, 0.45 + h * 1.2)); gm.setMatrixAt(i, m); });
-  gm.receiveShadow = true; gm.layers.set(2); world.add(gm);   // not in the ball cam
+  gm.receiveShadow = true; gm.layers.set(2); set.add(gm);   // not in the ball cam
   // flowers: one geometry per kind (different texture columns)
   for (let kind = 0; kind < 4; kind++) {
     const list = flowers.filter(f => f[4] === kind); if (!list.length) continue;
     const fm = new THREE.InstancedMesh(crossedQuads(2, 0.35, 1, kind / 4 + 0.005, (kind + 1) / 4 - 0.005), VEG.flowerMat, list.length);
     list.forEach(([x, s, h, a], i) => { q.setFromAxisAngle(up, a); m.compose(p.set(x, heightAt(x, s) - 0.02, -s), q, sc.set(1, h, 1)); fm.setMatrixAt(i, m); });
-    fm.receiveShadow = true; fm.layers.set(2); world.add(fm);
+    fm.receiveShadow = true; fm.layers.set(2); set.add(fm);
   }
   console.log('vegetation:', tufts.length, 'tufts,', flowers.length, 'flowers');
 }

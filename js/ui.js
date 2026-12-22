@@ -31,7 +31,7 @@ const ui = (() => {
     $('btnSound').onclick = () => sfx.setMuted(!sfx.muted);
     $('helpClose').onclick = () => toggleHelp(false);
     $('pResume').onclick = () => togglePause(false);
-    $('pSave').onclick = () => saveGame();
+    $('pSave').onclick = () => ui.saveGame();
     $('pRestart').onclick = () => { togglePause(false); confirmRestart(); };
     $('pScore').onclick = () => { togglePause(false); scorecard('Scorecard', false); };
     $('pHelp').onclick = () => { togglePause(false); toggleHelp(true); };
@@ -47,8 +47,10 @@ const ui = (() => {
   function soundIcon() { $('btnSound').innerHTML = sfx.muted ? ICON.soundOff : ICON.soundOn; }
   function loading(text, f) { menu.progress(text, 0.3 + 0.7 * f); }
   function ready() { readyFlag = true; menu.engineReady(); }
+  let roundId = null;                          // the saved game this round belongs to
   function startRound(st) {
     if (!readyFlag) return;
+    roundId = st.restore ? st.restore.id : null;
     sfx.init();
     if (st.weather) setWeather(st.weather);
     if (st.wind) setWindLevel(st.wind);
@@ -58,7 +60,7 @@ const ui = (() => {
     // players and carts (old single-player saves become one player)
     const defs = (sv ? (sv.players || [{ name: 'Player', color: 'red', sex: 'm' }]) : st.players || []).map(d => Object.assign({}, d, { tee: d.tee || (sv && sv.tee) || undefined }));
     setupPlayers(defs, sv ? (sv.nCarts || 1) : st.carts);
-    clearSandMarks();                                   // (the tee is per player – set by setupPlayers)
+    clearSandMarks(); clearTurfMarks();                                   // (the tee is per player – set by setupPlayers)
     show('hud', true);
     game.mode = 'walk';
     setHole(st.hole && COURSE.holes[st.hole] ? st.hole : HOLE_NOS[0]);
@@ -67,8 +69,9 @@ const ui = (() => {
     lastBar = '';
   }
   function newRound() { // same players, scores and statistics cleared
+    if (!NETG.may('round')) return;
     for (const p of PLAYERS) { for (const k in p.scores) delete p.scores[k]; p.stats = newStats(); }
-    goToHole(HOLE_NOS[0], 'tee');
+    roundId = null; goToHole(HOLE_NOS[0], 'tee');
   }
 
   /* ---------- save / load ---------- */
@@ -77,15 +80,16 @@ const ui = (() => {
     if (game.mode === 'aim') exitAim();
     const r2 = v => Math.round(v * 100) / 100;
     const players = playersSaveData();
+    roundId = roundId || Date.now().toString(36);
     const data = {
-      v: 2, course: SWISSGOLF.current, date: Date.now(), tee: game.tee, hole: COURSE.number, cur: CUR, players, nCarts: CARTS.length,
+      id: roundId, v: 2, course: SWISSGOLF.current, date: Date.now(), tee: game.tee, hole: COURSE.number, cur: CUR, players, nCarts: CARTS.length,
       carts: CARTS.map(c => ({ x: r2(c.x), z: r2(c.z), yaw: c.yaw })),
       scores: players[0].scores, strokes: players[CUR].strokes,       // (for the load card)
       weather: WEATHER.preset, windLevel: WEATHER.wind, clock: Math.round(WEATHER.clock * 10) / 10, wind: { x: r2(wind.base.x), z: r2(wind.base.z) },
     };
     const ok = menu.writeSave(data);
     togglePause(false);
-    showMsg(ok ? `Game saved<small>Hole ${data.hole} · continue any time with “Load game” on the start page</small>` : 'Could not save – browser storage is full or blocked', 2.4);
+    showMsg(ok ? `Game saved<small>Hole ${data.hole} · continue any time under “One computer” on the start page</small>` : 'Could not save – browser storage is full or blocked', 2.4);
   }
   function restoreGame(sv) {
     if (sv.wind) { wind.base.x = wind.x = sv.wind.x; wind.base.z = wind.z = sv.wind.z; }
@@ -151,8 +155,8 @@ const ui = (() => {
       const played = Object.keys(p.scores).length;
       return { p, html: r + `<td><b>${strT || ''}</b></td><td class="rel">${played ? relPar(strT - parT) : ''}</td>`, diff: strT - parT, played, strT };
     });
-    const me = rows[PLAYERS.length ? CUR : 0];
-    const html = `<table class="sc"><tr>${r1}<th>Tot</th><th>±</th></tr><tr>${r2}<td><b>${totPar}</b></td><td></td></tr>${rows.map(r => `<tr class="${PLAYERS.length > 1 && r.p.i === CUR ? 'me' : ''}">${r.html}</tr>`).join('')}</table>`;
+    const me = rows[NETG.on() ? NETG.me() : PLAYERS.length ? CUR : 0];
+    const html = `<table class="sc"><tr>${r1}<th>Tot</th><th>±</th></tr><tr>${r2}<td><b>${totPar}</b></td><td></td></tr>${rows.map(r => `<tr class="${PLAYERS.length > 1 && r.p.i === (NETG.on() ? NETG.me() : CUR) ? 'me' : ''}">${r.html}</tr>`).join('')}</table>`;
     return { html, diff: me.diff, played: me.played, rows };
   }
   function relPar(d) { return d === 0 ? 'E' : d > 0 ? '+' + d : String(d); }
@@ -260,10 +264,10 @@ const ui = (() => {
   /* ---------- bag ---------- */
   function buildBag(lie) {
     const rec = game.recClub;
-    const sig = [lie, rec, game.club, bagOpen].join();
+    const sig = [lie, rec, game.club, bagOpen, typeof CLUB_F !== 'undefined' ? CLUB_F : 1].join();   // p13b: per-player club length
     if (sig === lastBag) return; lastBag = sig;
     // club button (bottom left) + a picker with club icons (hud.js)
-    HUD.renderBag(rec, game.club, bagOpen, i => CLUBS[i].putter ? '' : fmt(CARRY[i] * SURF[lie].spd));
+    HUD.renderBag(rec, game.club, bagOpen, i => CLUBS[i].putter ? '' : fmt(CARRY[i] * lieCarryF(lie)));   // p14 hit quality
   }
   function toggleBag() { bagOpen = !bagOpen; $('bag').classList.toggle('open', bagOpen); if (bagOpen && document.pointerLockElement) document.exitPointerLock(); lastBag = ''; update(); }
   function closeBag() { if (bagOpen) { bagOpen = false; $('bag').classList.remove('open'); lastBag = ''; if (game.mode !== 'intro') update(); } }
@@ -331,11 +335,14 @@ const ui = (() => {
     if (!k) return '';
     return k.split('+').map(x => `<kbd class="k ${x.length > 2 ? 'wide' : ''}">${x}</kbd>`).join(' ');
   }
-  let lastAct = '';
+  let lastAct = '', hints = menu.store.get('hints', '1') !== '0';
+  function setHints(on) { hints = on; }                               // Settings: Help hints on / off
   function actions(items, raised = false, compact = false) {
     const bar = $('actionBar'); if (!bar) return;
     const touch = typeof TOUCH !== 'undefined' && TOUCH.on();
     if (touch) items = TOUCH.mapItems(items);
+    // hints off: only messages without a key stay, and on touch screens the keys that are tapped (they are the buttons)
+    if (!hints && items) items = items.filter(([k]) => !k || (touch && TOUCH.tapCode(k)));
     const sig = raised + '' + compact + JSON.stringify(items || []);
     if (sig === lastAct) return; lastAct = sig;
     if (!items || !items.length) { bar.className = ''; bar.innerHTML = ''; return; }
@@ -351,7 +358,7 @@ const ui = (() => {
     const ts = COURSE.teeSpots[game.tee];
     $('hcNo').textContent = COURSE.number; $('hcPar').textContent = 'Par ' + COURSE.par;
     $('hcLen').textContent = ts ? `${ts.len} m · ${game.tee} tee` : '';
-    $('stroke').textContent = game.mode === 'holed' ? game.strokes : game.strokes + 1;
+    $('stroke').textContent = vmode() === 'holed' ? game.strokes : game.strokes + 1;
     $('toPin').textContent = fmt(distToPin(game.ball.x, game.ball.z));
     $('lie').textContent = SURF[lie].name;
     $('pinInfo').textContent = `${pin.pos}, ${pin.pos === 'front' ? 'red' : pin.pos === 'middle' ? 'yellow' : 'blue'} flag`;
@@ -373,8 +380,9 @@ const ui = (() => {
       const live = p.i === CUR ? game : p, played = HOLE_NOS.filter(n => p.scores[n] !== undefined && n !== COURSE.number || (p.holed && n === COURSE.number));
       const rel = played.reduce((a, n) => a + p.scores[n] - COURSE_DEF.holes[n].par, 0);
       const now = p.holed ? `✓ ${p.scores[COURSE.number]}` : live.strokes;
-      return { sig: [p.i === CUR, now, rel, played.length, p.inCart].join(), html: `<div class="pchip ${p.i === CUR ? 'on' : ''} ${p.holed ? 'done' : ''}" data-i="${p.i}" style="--pc:${p.col.css}">
-        ${PLAYERS.length > 1 ? `<kbd>${p.i + 1}</kbd>` : ''}<span class="pdot"></span><span class="pname">${p.name}</span>
+      const net = NETG.chip(p.i);                               // over Wi-Fi: 'you', 'away'
+      return { sig: [p.i === turnNow(), now, rel, played.length, p.inCart, net].join(), html: `<div class="pchip ${p.i === turnNow() ? 'on' : ''} ${p.holed ? 'done' : ''} ${net}" data-i="${p.i}" style="--pc:${p.col.css}">
+        ${PLAYERS.length > 1 ? `<kbd>${p.i + 1}</kbd>` : ''}<span class="pdot"></span><span class="pname">${p.name}</span>${net ? `<em>${net}</em>` : ''}
         <span class="pnow" title="strokes on this hole">${now}</span><span class="prel">${played.length ? relPar(rel) : 'E'}</span></div>` };
     };
     const chips = PLAYERS.map(chip), sig = chips.map(c => c.sig).join('|') + COURSE.number;
@@ -388,7 +396,7 @@ const ui = (() => {
       el.onmouseleave = () => { tipFor = -1; $('playerTip').classList.add('hidden'); };
     });
   }
-  return { toggleMap, toggleScenic, actions, recommendedPower, initMenu, toggleSettings, confirmRestart, loading, ready, startRound, penalty, update, gauge, toggleBag, closeBag, hideCard, holeOut, holeBanner, scorecard, toggleHelp, togglePause, key, soundIcon };
+  return { newRound, saveGame, toMainMenu, toggleMap, toggleScenic, actions, setHints, recommendedPower, initMenu, toggleSettings, confirmRestart, loading, ready, startRound, penalty, update, gauge, toggleBag, closeBag, hideCard, holeOut, holeBanner, scorecard, toggleHelp, togglePause, key, soundIcon };
 })();
 function uiKey(e) { return ui.key(e); }
 function compassName(a) { // a = heading the wind blows towards (rad, clockwise from north) -> "from NW"

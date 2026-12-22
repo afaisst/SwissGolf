@@ -8,6 +8,10 @@
 !/js/
 !/lib/
 !/docs/
+!/multiplayer/
+/multiplayer/saved/
+!/start_wifi_game.command
+!/start_wifi_game.bat
 
 # maps: the registry and, per course, only the course definition and the generated data
 !/maps/
