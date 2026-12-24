@@ -237,7 +237,8 @@ const NETG = (() => {
     if (!force && now - lastSent < (quick ? 33 : 66)) return;
     const q = P.fig.root.position, s = P.pose, c = seatOf(i), drives = !!c && c.occ[0] === i, yaw = r3(act ? game.yaw : P.yaw);
     const f = { i, q: seq, m, p: [r3(q.x), r3(q.y), r3(q.z), r3(P.fig.root.rotation.y)], yaw, c: act ? game.club : P.club,
-      ps: [s.mode, r3(s.phase), r3(s.theta), r3(s.cock), r3(s.speed), s.swim ? 1 : 0, r3(s.drop || 0), r3(s.fix || 0), r3(s.hi || 0), r3(s.hiT || 0), r3(s.duck || 0), r3(s.rest || 0)] };
+      ps: [s.mode, r3(s.phase), r3(s.theta), r3(s.cock), r3(s.speed), s.swim ? 1 : 0, r3(s.drop || 0), r3(s.fix || 0), r3(s.hi || 0), r3(s.hiT || 0), r3(s.duck || 0), r3(s.rest || 0), s.emo || 0, r3(s.emoT || 0)] };
+    if (P.lost) f.lc = EMOTE.lost(P).map(r3);                                // threw his club away: where it lies (emotions.js)
     if (act && REPAIR.mark()) f.fx = REPAIR.mark().map(r3);                 // fixing a divot: anybody can, at any time, so it goes with the pictures
     if (drives) f.ct = [c.idx, r3(c.x), r3(c.z), r3(c.yaw), r3(c.speed), r3(c.steer || 0), c.broken ? 1 : 0, c.flooded ? 1 : 0];
     if (ctl) {                                                           // the shot, for those who watch
@@ -363,6 +364,7 @@ const NETG = (() => {
     const S = sample(p.i), c = seatOf(p.i); if (!S) { if (!c) { p.pose.speed = 0; if (p.i !== CUR) parkFigure(p); } return; }
     const { A, B, k } = S, L = (a, b) => lerp(a, b, k), act = p.i === CUR, set = (n, v) => { p[n] = v; if (act) game[n] = v; }, g = p.fig.root;
     { const f = j => S.stale ? 0 : L(A.ps[j] || 0, B.ps[j] || 0); p.pose.hi = f(8); p.pose.hiT = f(9); p.pose.duck = f(10); }       // waving and ducking, also in a cart (moves.js)
+    p.pose.emo = S.stale ? 0 : A.ps[12] || 0; p.pose.emoT = B.ps[12] === A.ps[12] && B.ps[13] > A.ps[13] ? L(A.ps[13], B.ps[13]) : A.ps[13] || 0; EMOTE.setLost(p, A.lc);
     set('yaw', lerpA(A.yaw, B.yaw, k)); set('club', clamp(A.c | 0, 0, CLUBS.length - 1));
     if (c) { if (c.occ[0] === p.i && A.ct && A.ct[0] === c.idx) moveCart(c, A.ct, B.ct && B.ct[0] === c.idx ? B.ct : A.ct, k, S.stale, dt); }     // (updateOccupants() seats him)
     else if (A.m !== 'cart') {

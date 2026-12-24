@@ -182,18 +182,71 @@ const HOUSES = (() => {
     if (A > 12) for (const e of ['e', 'w']) win(r, e, Wd / 2, y + 1, 0.7, 0.7);
     solid(r, lo - 0.4, top + rise * 0.5);
   }
-  // rain shelter on the course: posts, boarded back and half sides, a bench, small gable roof; open to the front (q0)
-  function shelter(r) {
-    const near = q => { const [x, s] = xs((r[0] + r[1]) / 2, q); return Math.min(...FEAT.holeLines.map(l => lineDist(x, s, l))); };
-    if (near(r[3] + 3) < near(r[2] - 3)) { F = { ...F, ux: -F.ux, us: -F.us }; r = [-r[1], -r[0], -r[3], -r[2]]; }
-    const [lo, hi] = height(r), y = hi + 0.05, top = y + 2.3, wood = 0x7a5033; if (r[3] - r[2] > 0) lid('stone', r, y, 0xb5b0a6); walls('stone', r, lo - 0.4, y, 0xb5b0a6);
-    const [a, b, c, d] = r, t = 0.07;
-    box('boards', [a, b, d - t, d], y, top, wood); box('boards', [a, a + t, c + (d - c) * 0.4, d], y, top, wood); box('boards', [b - t, b, c + (d - c) * 0.4, d], y, top, wood);
-    for (const p of [a, b - 0.14]) box('boards', [p, p + 0.14, c, c + 0.14], y, top, wood);
-    box('boards', [a + 0.2, b - 0.2, d - 0.55, d - 0.1], y + 0.38, y + 0.45, 0x9a6b44);
-    gable(r, top, clamp((d - c) * 0.32, 0.6, 1.5), 0.4, 0x7c4636, 'boards', wood);
-    solid([a, b, d - 0.6, d], y, top);
+  /* ---------------- rain shelters on the course: open to the nearest hole, golfers walk in and sit on the bench ---------------- */
+  // Each has a frame with q0 = open front and a level floor the terrain is graded to (pad), so everybody stands on it.
+  const SHELTERS = [];
+  function findShelters() {
+    SHELTERS.length = 0;
+    for (let i = FEAT.buildings.length - 1; i >= 0; i--) {
+      const f = FEAT.buildings[i]; if (f.t.a !== 'shelter') continue;
+      if (customHouses().some(h => h.at[0] > f.bb[0] - 1 && h.at[0] < f.bb[2] + 1 && h.at[1] > f.bb[1] - 1 && h.at[1] < f.bb[3] + 1)) continue;   // modelled in detail
+      let P = f.pts.slice(0, -1); const a = analyse(P); let r = along(a.fr, [0, a.w, 0, a.d]);
+      const near = q => { const [x, s] = xs((r[0] + r[1]) / 2, q); return Math.min(...FEAT.holeLines.map(l => lineDist(x, s, l))); };
+      if (near(r[3] + 3) < near(r[2] - 3)) { F = { ...F, ux: -F.ux, us: -F.us }; r = [-r[1], -r[0], -r[3], -r[2]]; }
+      const hs = [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(q => baseHeight(...xs(...q)));
+      SHELTERS.push({ F: { ...F }, r, y: (Math.min(...hs) + Math.max(...hs)) / 2 });
+      FEAT.buildings.splice(i, 1);                   // not a closed building any more: hard ground
+      const pts = [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]], [r[0], r[2]]].map(q => xs(...q));
+      FEAT.parking.push({ t: { a: 'parking', lb: 'shelter' }, pts, bb: bbox(pts, 0) });
+    }
   }
+  const local = (S, x, s) => { const dx = x - S.F.ox, ds = s - S.F.os; return [dx * S.F.ux + ds * S.F.us, -dx * S.F.us + ds * S.F.ux]; };
+  const outside = (S, x, s) => { const [p, q] = local(S, x, s); return Math.hypot(Math.max(S.r[0] - p, 0, p - S.r[1]), Math.max(S.r[2] - q, 0, q - S.r[3])); };
+  const shelterAt = (x, s, m = 0) => SHELTERS.find(S => outside(S, x, s) <= m) || null;
+  function pad(x, s, h) {
+    for (const S of SHELTERS) { if (Math.abs(x - S.F.ox) > 30 || Math.abs(s - S.F.os) > 30) continue; const d = outside(S, x, s); if (d < 4.5) h = lerp(S.y - 0.02, h, smoothstep(1.5, 4.5, d)); }
+    return h;
+  }
+  function shelter(S) {
+    F = S.F; const [a, b, c, d] = S.r, r = S.r, y = S.y, top = y + 2.4, t = 0.07, wood = 0x7a5033, m = c + (d - c) * 0.4, rise = clamp((d - c) * 0.32, 0.6, 1.5); F.y0 = y - 0.5;
+    walls('stone', r, y - 0.5, y, 0xb5b0a6); lid('stone', r, y, 0xb5b0a6);
+    box('boards', [a, b, d - t, d], y, top, wood); box('boards', [a, a + t, m, d], y, top, wood); box('boards', [b - t, b, m, d], y, top, wood);
+    for (const p of [a, b - 0.14]) { box('boards', [p, p + 0.14, c, c + 0.14], y, top, wood); solid([p, p + 0.14, c, c + 0.14], y, top); }
+    gable(r, top, rise, 0.4, 0x96543f, 'boards', wood);
+    solid([a, b, d - 0.12, d], y, top); solid([a, a + 0.12, m, d], y, top); solid([b - 0.12, b, m, d], y, top); solid(r, top, top + rise * 0.6);
+    // benches along the back wall, two seats each
+    const n = Math.max(1, Math.floor((b - a - 0.5) / 2.1)), w = Math.min(2, (b - a - 0.4) / n), Q = d - 0.36;
+    for (let i = 0; i < n; i++) {
+      const p = (a + b) / 2 + (i - (n - 1) / 2) * (w + 0.1), h = w / 2, k = [p - h, p + h, Q - 0.22, Q + 0.22], col = 0xa9784f;
+      for (let e = 0; e < 3; e++) box('plain', [k[0], k[1], k[2] + e * 0.15, k[2] + e * 0.15 + 0.14], y + 0.4, y + 0.45, col);
+      for (const e of [k[0] + 0.15, k[1] - 0.25]) box('plain', [e, e + 0.1, k[2] + 0.04, k[3] - 0.04], y, y + 0.4, 0x6b4a33);
+      solid(k, y, y + 0.47);
+      if (typeof BENCH !== 'undefined') { const [x, s] = xs(p, Q); BENCH.add(new THREE.Matrix4().makeRotationY(Math.atan2(F.us, F.ux)).setPosition(x, y, -s), 0, 0, 0, 1, h, 0.22, true); }
+    }
+  }
+  // camera behind a golfer in or next to a shelter: stays clear of its walls and roof; right in front of a wall we look
+  // through the golfer's own eyes (called by updateWalk with the wanted position, which is changed in place)
+  let hid = null;
+  const show = () => { if (hid) { hid.visible = true; hid = null; } };
+  function camera(cp, gy) {
+    const px = game.player.x, ps = -game.player.z, dx = cp.x - px, ds = -cp.z - ps, L = Math.hypot(dx, ds), S = shelterAt(px, ps, 7);
+    let D = L, H = 2.5;
+    if (S && L > 0.1) {
+      const [p, q] = local(S, px, ps), [p1, q1] = local(S, cp.x, -cp.z), up = (p1 - p) / L, uq = (q1 - q) / L, [a, b, c, d] = S.r;
+      if (outside(S, px, ps) === 0) {                // inside: up to the wall behind, or a little way out of the open front
+        const tp = up > 0 ? (b - p) / up : up < 0 ? (a - p) / up : 1e9, tq = uq > 0 ? (d - q) / uq : uq < 0 ? (c - q) / uq : 1e9;
+        D = tq < tp && uq < 0 ? Math.max(tq, 3) : Math.min(3, Math.min(tp, tq) - 0.25); H = 1.8;
+      } else {                                       // outside: does the line to the camera run into the shelter or its eaves?
+        let t0 = 0, t1 = L; const o = 0.5;
+        for (const [v, u, lo, hi] of [[p, up, a - o, b + o], [q, uq, c - o, d + o]]) { if (Math.abs(u) < 1e-6) { if (v < lo || v > hi) t1 = -1; continue; } const e = (lo - v) / u, f = (hi - v) / u; t0 = Math.max(t0, Math.min(e, f)); t1 = Math.min(t1, Math.max(e, f)); }
+        if (t1 > t0 + 0.05) { D = t0 - 0.2; H = 1.62 + 0.88 * clamp(D / L, 0, 1); }
+      }
+      D = Math.max(D, 0.05); if (D < 0.9) H = 1.62;
+      cp.set(px + dx / L * D, gy + H, -(ps + ds / L * D));
+    }
+    if (D < 0.9 && L > 1) { if (hid !== golfer.root) show(); hid = golfer.root; hid.visible = false; } else show();
+  }
+  const tick = () => { if (hid && (game.mode !== 'walk' || hid !== golfer.root)) show(); };
   function flats(r, H, bal = true) {
     const [lo, hi] = height(r), y = lo + Math.min(1, hi - lo), n = Math.max(1, Math.round(H / 2.9)), top = y + n * 2.9 + 0.3, wc = pick(WALLS), wood = 0x8a5d3b;
     walls('stone', r, lo - 0.5, y + 0.4, 0xb9b5ac); walls('plaster', r, y + 0.4, top, wc);
@@ -269,6 +322,7 @@ const HOUSES = (() => {
   const RIVER = { o: [-436.2, 183.5], u: [10.4, -4.8], extra: { green: [-3.5, 5, -20, -2.2], garden: [9.5, 17, -21, -13] } };
   const ring = (G, [a, b, c, d]) => { const s = F; F = frame(...G.o, ...G.u); const q = [[a, c], [b, c], [b, d], [a, d], [a, c]].map(v => xs(...v)); F = s; return q; };
   function addFeatures() {
+    findShelters();
     if (typeof COURSE_DEF === 'undefined' || SWISSGOLF.current !== 'Unterengstringen') return;
     const add = (list, t, pts) => list.push({ t, pts, bb: bbox(pts, 0), area: polyArea(pts) });
     add(FEAT.parking, { a: 'parking', lb: 'kieswerk' }, ring(KIES, [-104, 100, -27, 78]));       // the yard: bare hard ground
@@ -386,8 +440,7 @@ const HOUSES = (() => {
     a.rects.forEach((r0, i) => {
       const r = along(a.fr, r0), A = (r[1] - r[0]) * (r[3] - r[2]), w = r[3] - r[2], sd = R;
       F.y0 = height(r)[0];
-      if (f.t.a === 'shelter') shelter(r);
-      else if (b === 'apartments') flats(r, 12); else if (b === 'hotel') flats(r, 6, false);
+      if (b === 'apartments') flats(r, 12); else if (b === 'hotel') flats(r, 6, false);
       else if (b === 'industrial' || b === 'commercial') hall(r, b === 'industrial' ? 8 : 4);
       else if (b === 'shed' || b === 'garage' || b === 'garages' || A < 50) shed(r);
       else if (b === 'stable' || b === 'farm_auxiliary') farm(r, { barn: true, h: A > 300 ? 4.6 : 3.6 });
@@ -399,6 +452,7 @@ const HOUSES = (() => {
     return true;
   }
   function finish() {
+    for (const S of SHELTERS) shelter(S);
     const std = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.5, ...o });
     const layer = k => ({ polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -4 * k });
     const maps = {}, map = k => { if (!maps[k]) { const c = cv(); PAINT[k](c.getContext('2d'), rng(k.length * 97 + k.charCodeAt(0))); const t = maps[k] = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; } return maps[k]; };
@@ -411,7 +465,9 @@ const HOUSES = (() => {
     }
     B = {};
   }
-  return { add, finish, addFeatures };
+  return { add, finish, addFeatures, pad, camera, tick, shelterAt, shelters: SHELTERS };
 })();
 
 if (typeof loadFeatures === 'function') { const _lf = loadFeatures; loadFeatures = function loadFeatures(raw) { _lf(raw); HOUSES.addFeatures(); }; }
+if (typeof rangePad === 'function') { const _rp = rangePad; rangePad = function rangePad(x, s, h) { return HOUSES.pad(x, s, _rp(x, s, h)); }; }
+if (typeof updateVegetation === 'function') { const _uv = updateVegetation; updateVegetation = function updateVegetation(dt) { _uv(dt); HOUSES.tick(); }; }

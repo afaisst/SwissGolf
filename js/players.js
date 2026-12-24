@@ -80,7 +80,7 @@ function activate(p) {
 // a player who is not playing right now just stands there (or sits in the cart)
 function parkFigure(p) {
   if (p.inCart) return;                                   // updateOccupants() seats them every frame
-  p.pose.mode = 'walk'; p.pose.speed = 0; p.pose.phase = 0; p.pose.fix = 0;
+  p.pose.mode = 'walk'; p.pose.speed = 0; p.pose.phase = 0; p.pose.fix = 0; p.pose.emo = 0;
   const root = p.fig.root;
   if (Math.hypot(root.position.x - p.pos.x, root.position.z - p.pos.z) > 0.01 || !root.visible) {
     root.position.set(p.pos.x, Hw(p.pos.x, p.pos.z), p.pos.z); root.rotation.set(0, p.yaw + Math.PI, 0);

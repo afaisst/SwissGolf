@@ -278,7 +278,7 @@ function findCartPark(tee = 'white') {
   // and as a last resort park on the grass beside the tee – the cart must always be somewhere sensible
   const t = COURSE.teeSpots[tee] || COURSE.teeSpots.white || Object.values(COURSE.teeSpots)[0]; if (!t) return;
   const ok = (x, s) => x > X0 + 6 && x < X1 - 6 && s > S0 + 6 && s < S1 - 6 && teeDist(x, s) > 2 && greenDist(x, s) > 4 && waterDist(x, s) > 2.5
-    && !buildingAt(x, s) && !cartBlocked(x, -s, CART, true) && !isRail(x, s);
+    && !buildingAt(x, s) && !HOUSES.shelterAt(x, s, 1) && !cartBlocked(x, -s, CART, true) && !isRail(x, s);
   const yawH = yawTo(t.x, -t.s, pin ? pin.x : t.x, pin ? pin.z : -t.s - 1);
   const hx = -Math.sin(yawH), hs = Math.cos(yawH);                  // direction tee -> hole (course frame)
   // where is a spot relative to the line of play? beside the tee is best: visible from the tee, never in the way
@@ -369,7 +369,7 @@ function cartBlocked(x, z, self = CART, park = false) {
   const s = -z;
   if (park && Sw(x, z) === S_WATER && !onBridge(x, s)) return 'water';     // driving into the water is allowed (and ends wet)
   for (const t of treesNear(x, z)) if (Math.hypot(x - t.x, z - t.z) < 0.9) return 'tree';
-  if (buildingAt(x, s)) return 'building';
+  if (buildingAt(x, s) || HOUSES.shelterAt(x, s, 0.7)) return 'building';
   if (typeof solidAt === 'function' && solidAt(x, z, 0.7)) return 'building';
   if (park && greenDist(x, s) < 1.5) return 'green';
   if (park && bunkerDist(x, s) < 0.3) return 'bunker';           // driving through a bunker is allowed (deep ruts, slow going)

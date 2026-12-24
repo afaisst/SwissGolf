@@ -234,7 +234,7 @@ function rasterize() {
   for (const f of FEAT.greens) strokeLine(f.pts, 1.3, true, i => { if (CLS[i] !== S_GREEN) CLS[i] = S_FRINGE; });
   for (const f of FEAT.greens) fillPoly(f.pts, set(S_GREEN));
   for (const f of FEAT.bunkers) fillPoly(f.pts, set(S_BUNKER));
-  for (const f of FEAT.parking) fillPoly(f.pts, i => { CLS[i] = S_ROAD; PAVED[i] = f.t.lb === 'kieswerk' ? 2 : 1; });
+  for (const f of FEAT.parking) fillPoly(f.pts, i => { CLS[i] = S_ROAD; PAVED[i] = f.t.lb === 'kieswerk' ? 2 : f.t.lb === 'shelter' ? 0 : 1; });
   for (const f of FEAT.roads) strokeLine(f.pts, f.w / 2, false, set(S_ROAD));
   for (const f of FEAT.paths) strokeLine(f.pts, f.w / 2, false, i => { if (CLS[i] !== S_ROAD) CLS[i] = S_PATH; });
   for (const f of FEAT.buildings) if (!(f.t.ly === '1' && f.t.b === 'roof')) fillPoly(f.pts, set(S_BUILDING));

@@ -121,7 +121,7 @@ The help bar at the bottom of the screen shows the keys you need at every moment
 | **Strength** | drag the lever on the half circle (or `+` `−`) – it starts at 0 % and stays where you leave it |
 | **Swing** | click **SWING** (or `Enter`) |
 | **Ball rolling** | hold `Space` to fast-forward |
-| **Interact** `E` | get in / out of the cart, sit down on a bench (two seats) / stand up, take balls at a ball machine, fill a range tee, drop / pick up a practice ball, pick up / put down a bunker rake |
+| **Interact** `E` | get in / out of the cart, sit down on a bench (two seats) / stand up, take balls at a ball machine, fill a range tee, drop / pick up a practice ball, pick up / put down a bunker rake, pick up a club you threw away |
 | **Rake** `R` | with a rake in hand: rake the sand smooth – footprints, pitch marks and cart ruts disappear |
 | **Fix the turf** `R` | next to a divot or pitch mark: kneel down and close it with a repair tool |
 | **Wave** `W`, **duck** `D` | hold the key to keep waving or stay down; also in the cart and on a bench, and the others see it over Wi-Fi |
@@ -130,6 +130,10 @@ The help bar at the bottom of the screen shows the keys you need at every moment
 | **Map** | `M` or the button in its corner: big map |
 | **Game** | `N` sound · `P` scenic mode · `H` controls · `Esc` menu (save, restart the hole, settings, score card) |
 | **Players** | `1` – `4` or click a player chip to switch · hover a chip for statistics |
+
+**Emotions**: a putt holed from 3 m or more makes the golfer swing the fist over the head, any other one clench the fist. A putt missed
+from 1 m or less sends the club flying (pick it up with `E` before the next shot), one that passes or stops within 10 cm of the
+hole earns a slap on the hip, and after a mishit the golfer covers the eyes. The others see it over Wi-Fi.
 
 **Touch screens** (tablets and phones – on automatically there, or switch it in Settings → Touch controls): push the
 **ball in the circle** next to the map to walk (to the rim to run) and **drag** on the course to turn; in the cart the

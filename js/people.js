@@ -636,6 +636,8 @@ const PEOPLE = (() => {
     const T = tmp(SIDES[k] * 0.05, 0.3, 0).applyQuaternion(g.Q[2]).add(g.P[2]);
     armIK(g, k, rest.clone().lerp(T, du).add(tmp(SIDES[k] * 0.12 * Math.sin(du * Math.PI), 0, 0.15 * Math.sin(du * Math.PI))), tmp(SIDES[k] * 0.9, -0.2, 0.3)); curl(g, k, 1.3 - 0.8 * du);
   }
+  // a point given on the standing figure (metres, feet at 0), moved along with its chest, head or hips
+  function bodyPoint(g, ref, p) { const j = ref === 'hip' ? 0 : ref === 'head' ? 2 : 1; return tmp(...p).sub(BIND[g.fi][j]).applyQuaternion(g.Q[j]).add(g.P[j]); }
   // after the shot: arms, club and body from the finish (rest = 0) down to standing relaxed, club in the right hand (rest = 1).
   // First the club swings back down in front with both hands on it, then the body straightens up and the left hand lets go.
   const _aq = [0, 1, 2, 3].map(() => new THREE.Quaternion());
@@ -653,10 +655,14 @@ const PEOPLE = (() => {
       bones.forEach((o, i) => { fk(g, o); if (!i) g.P[o].add(sh); g.Q[o].copy(_aq[i].slerp(g.Q[o], m)); });
     };
     arm(1, p.hands.clone().addScaledVector(dir, 0.075), dir, tmp(-0.35, -1, -0.1), 0.45, 0, 0.25, 0.05, b);
+    const E = ps.emo ? EMOTE.stage(ps.emo, ps.emoT) : null;                // how he feels about it (emotions.js)
+    if (E && E.R && E.R.w > 0) { armIK(g, 1, palmOf(g, 1).lerp(bodyPoint(g, 'chest', E.R.p), E.R.w), tmp(-0.7, -0.8, -0.3)); curl(g, 1, ps.lost ? 0.5 : 1.7); }
     const hR = palmOf(g, 1), cdir = tmp(0, -0.55, 0.85).normalize().applyQuaternion(qy(W));
     dir.lerp(cdir, b).normalize();
+    if (E && E.club) dir.lerp(tmp(...E.club).normalize().applyQuaternion(qy(W)), E.R.w).normalize();
     const top = hR.clone().addScaledVector(dir, -lerp(0.155, 0.12, b)), headP = top.clone().addScaledVector(dir, lerp(L + 0.08, L, b));
     arm(0, hR.clone().addScaledVector(dir, -0.09), dir, tmp(0.25, -1, -0.15), 0.4, 0, 0.2, 0.15, c);
+    if (E && E.L.w > 0) { armIK(g, 0, palmOf(g, 0).lerp(bodyPoint(g, E.ref, E.L.p), E.L.w), tmp(...E.pole)); curl(g, 0, lerp(1.3, E.fist, E.L.w)); }
     apply(g);
     pointLimb(g.grip, top, top.clone().addScaledVector(dir, 0.26)); pointLimb(g.shaft, top, headP);
     g.clubHead.position.copy(headP); g.clubHead.quaternion.identity();
@@ -669,9 +675,10 @@ const PEOPLE = (() => {
     const stance = putter ? 0.15 : 0.24;
     const shift = putter ? 0 : clamp(th, -2.5, 2.5) * 0.03;
     const finish = putter ? 0 : clamp((th - 0.9) / 1.4, 0, 1);    // trail heel up, hips facing the target
+    const E = ps.emo ? EMOTE.stage(ps.emo, ps.emoT) : null, emoHead = q => E ? q.clone().slerp(qyx(0.5 * b + E.hy, E.hp), E.hw) : q;
     torso(g, tmp(shift, 0.925 + 0.02 * finish, -0.07 + 0.04 * finish).lerp(tmp(0, PELVIS_Y - (putter ? 0.004 : 0.016), 0), b),
-      qyx(lerp(hipTurn, 0.3, b), lerp(0.32 - 0.15 * finish, 0.016, b)), qyx(lerp(turn, 0.5, b), lerp(0.5 - 0.22 * finish, 0.04, b)),
-      headLook(g, ps, qyx(lerp(turn * 0.15, 0.5, b), lerp(0.78 - 0.5 * finish, 0.06, b)), lerp(1.9, 1.6, b)));
+      qyx(lerp(hipTurn, 0.3, b), lerp(0.32 - 0.15 * finish, 0.016, b)), qyx(lerp(turn, 0.5, b) + (E ? E.cy : 0), lerp(0.5 - 0.22 * finish, 0.04, b) + (E ? E.cp : 0)),
+      emoHead(headLook(g, ps, qyx(lerp(turn * 0.15, 0.5, b), lerp(0.78 - 0.5 * finish, 0.06, b)), lerp(1.9, 1.6, b))));
     legs(g, [
       { pos: tmp(stance, ANKLE_H, 0), yaw: 0.3 },
       { pos: tmp(-stance + 0.05 * finish, ANKLE_H + 0.06 * finish, 0.03 * finish), yaw: -0.1 + 0.7 * finish, pitch: 0.9 * finish, toe: -0.9 * finish }
@@ -681,7 +688,7 @@ const PEOPLE = (() => {
   function update(g, ps, club) {
     const hi = ps.hi || 0, du = ps.duck ? ps.duck * ps.duck * (3 - 2 * ps.duck) : 0;
     if (g.fixTool) g.fixTool.visible = false;
-    const clubVis = ps.mode !== 'sit' && !ps.swim && !(ps.mode === 'walk' && ps.rake); g.shaft.visible = g.grip.visible = g.clubHead.visible = clubVis;
+    const clubVis = ps.mode !== 'sit' && !ps.swim && !(ps.mode === 'walk' && ps.rake) && !ps.lost; g.shaft.visible = g.grip.visible = g.clubHead.visible = clubVis;
     if (ps.mode === 'walk' && ps.swim) {  // swimming (deep water): breaststroke – body leaning into the water, arms circling in front
       const t = ps.phase, c = Math.cos(t), sn = Math.sin(t);
       torso(g, tmp(0, PELVIS_Y - 0.05, -0.08), qyx(0, 0.3), qyx(0, 0.35), qx(-0.45));
@@ -728,14 +735,16 @@ const PEOPLE = (() => {
       const drop = k * ((run ? 0.06 : 0.035) + 0.022 * (0.5 + 0.5 * Math.cos(2 * ph)));
       const lean = run ? 0.18 : 0.04;
       const dk = ps.drop ? ps.drop * ps.drop * (3 - 2 * ps.drop) : 0;      // dropping a ball (drop.js): bend down, left hand at knee height
-      torso(g, tmp(0, PELVIS_Y - drop - 0.2 * dk - 0.4 * du, -0.14 * dk - 0.24 * du), qyx(-0.09 * k * Math.cos(ph), lean * 0.4 + 0.45 * dk + 0.55 * du), qyx(0.07 * k * Math.cos(ph) + 0.15 * dk, lean + 0.8 * dk + 0.95 * du), qx(0.06 - lean * 0.5 + 0.6 * dk + 1.0 * du));
+      const pk = ps.emo === EMOTE.PICKUP ? EMOTE.bend(ps.emoT) : 0;         // picking the club up from the grass (emotions.js)
+      torso(g, tmp(0, PELVIS_Y - drop - 0.2 * dk - 0.4 * du - 0.42 * pk, -0.14 * dk - 0.24 * du - 0.2 * pk), qyx(-0.09 * k * Math.cos(ph), lean * 0.4 + 0.45 * dk + 0.55 * du + 0.6 * pk), qyx(0.07 * k * Math.cos(ph) + 0.15 * dk, lean + 0.8 * dk + 0.95 * du + 1.1 * pk), qx(0.06 - lean * 0.5 + 0.6 * dk + 1.0 * du + 0.9 * pk));
       legs(g, feet, [tmp(0.1 + 0.25 * du, 0, 1), tmp(-0.1 - 0.25 * du, 0, 1)]);
       const sw = (run ? 0.7 : 0.38) * k * Math.cos(ph);
       armFK(g, 0, -sw, run ? 1.0 : 0.2 + 0.15 * Math.max(0, -sw), 0.15);
       if (dk > 0.01) armIK(g, 0, tmp(0.27, 0.8, 0.12).lerp(tmp(0.42, 0.6, 0.45), dk), tmp(0.6, -0.4, -0.6));
       if (!ps.rake && du > 0) coverHead(g, 0, palmOf(g, 0), du);
       if (!ps.rake && hi > 0) waveArm(g, 0, palmOf(g, 0), hi, ps.hiT, 1.82 - 0.45 * du, 0.14 + 0.3 * du);
-      const hR = armFK(g, 1, sw * 0.6, run ? 0.9 : 0.25 + 0.1 * Math.max(0, sw), 0.05);
+      let hR = armFK(g, 1, sw * 0.6, run ? 0.9 : 0.25 + 0.1 * Math.max(0, sw), 0.05);
+      if (pk > 0) { armIK(g, 1, hR.clone().lerp(tmp(-0.1, 0.08, 0.5), pk), tmp(-0.7, 0.1, -0.6)); curl(g, 1, 1.6); hR = palmOf(g, 1); }
       if (ps.rake) {                    // both hands on the rake handle (top hand right, lower hand left)
         const top = ps.rake.top, lo = top.clone().lerp(ps.rake.R, 0.3).add(tmp(0.07, 0, 0));
         armIK(g, 1, top, tmp(-0.8, -0.7, -0.2)); armIK(g, 0, lo, tmp(0.8, -0.7, -0.2));

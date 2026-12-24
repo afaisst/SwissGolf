@@ -109,7 +109,7 @@ function buildVegetation() {
     let p = c === S_DEEP ? 0.75 : meadow > 0.52 ? 0.6 : 0.12;
     if (!inC) p *= 0.3;
     if (inC) p *= smoothstep(2.5, 7, fd) * smoothstep(4, 9, greenDist(jx, js)) * smoothstep(1.5, 4, teeDist(jx, js));
-    if (pathDist(jx, js) < 0.6 || waterDist(jx, js) < 0.3 || buildingAt(jx, js) || (CLUB && CLUB.inModel(jx, js, 1.5)) || (RANGE_PAD && RANGE_PAD.inModel(jx, js, 1.5))) p = 0;
+    if (pathDist(jx, js) < 0.6 || waterDist(jx, js) < 0.3 || buildingAt(jx, js) || HOUSES.shelterAt(jx, js, 0.4) || (CLUB && CLUB.inModel(jx, js, 1.5)) || (RANGE_PAD && RANGE_PAD.inModel(jx, js, 1.5))) p = 0;
     if (r() > p) continue;
     const tall = (c === S_DEEP ? 0.4 : 0.18) + Math.max(0, meadow - 0.4) * 0.6;
     tufts.push([jx, js, tall * (0.7 + r() * 0.6), r() * 6.28, inC]);
@@ -124,7 +124,7 @@ function buildVegetation() {
       const kk = cell(jx, js); if (kk < 0) continue;
       const c = CLS[kk];
       if (c !== S_ROUGH && c !== S_DEEP && c !== S_SEMI && c !== S_WATER && c !== S_FOREST) continue;
-      if (pathDist(jx, js) < 0.8 || buildingAt(jx, js) || greenDist(jx, js) < 3 || (CLUB && CLUB.inModel(jx, js, 1.5))) continue;
+      if (pathDist(jx, js) < 0.8 || buildingAt(jx, js) || HOUSES.shelterAt(jx, js, 0.4) || greenDist(jx, js) < 3 || (CLUB && CLUB.inModel(jx, js, 1.5))) continue;
       const edge = 1 - Math.abs(wd - 0.4) / 1.8;                       // thickest right at the waterline
       if (r() > 0.35 + 0.6 * edge) continue;
       tufts.push([jx, js, (0.38 + 0.4 * r()) * (0.7 + 0.5 * edge), r() * 6.28, true]);

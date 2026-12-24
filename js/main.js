@@ -1281,7 +1281,7 @@ function finishHole() {
   if (!P || !multi()) {
     if (P) P.holed = true;
     showMsg(`In the hole!<small>${name}</small>`, 3);
-    setTimeout(() => ui.holeOut(name), 2400);
+    setTimeout(() => ui.holeOut(name), 2400 + EMOTE.extra());
     updateHUD(); return;
   }
   P.holed = true; P.lastName = name;
@@ -1292,7 +1292,7 @@ function finishHole() {
   setTimeout(() => {
     if (next) { game.mode = 'walk'; pose.mode = 'walk'; switchPlayer(next.i, true); }
     else ui.holeOut(name);
-  }, 2600);
+  }, 2600 + EMOTE.extra());
 }
 function nextHoleNo() { return nextHoleOf(COURSE.number); }
 
@@ -1403,7 +1403,7 @@ addEventListener('keydown', e => {
   if (e.repeat && !e.code.startsWith('Arrow')) return;
   keys[e.code] = true;
   if (uiKey(e)) return;
-  if (game.mode === 'intro' || DROP.busy() || REPAIR.busy()) return;
+  if (game.mode === 'intro' || DROP.busy() || REPAIR.busy() || EMOTE.busy()) return;
   if (e.code === 'KeyR' && game.mode === 'walk') {          // R: rake the sand, fix a divot (restarting a hole is in the menu now)
     if (game.rake >= 0) startRaking(); else if (REPAIR.key()) { } else if (typeof nearRake === 'function' && nearRake()) showMsg('Pick up the rake first<small>press E</small>', 1.4);
     return;
@@ -1416,6 +1416,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyN') sfx.setMuted(!sfx.muted);
   if (e.code === 'Space') {
     if (DROP.key()) { }                                      // penalty: drop the new ball
+    else if (EMOTE.blocks()) { }                             // threw the club away
     else if (game.mode === 'walk' && nearBall() && game.rake >= 0) showMsg('Put the rake down first<small>press E</small>', 1.6);
     else if (game.mode === 'walk' && nearBall() && !game.swimming) { if (game.carry) showMsg('Put the balls down first<small>press E</small>', 1.6); else enterAim(); }
     else if (game.mode === 'walk' && typeof nearRangeBall === 'function' && nearRangeBall() >= 0) startRangePractice(nearRangeBall());
@@ -1424,7 +1425,8 @@ addEventListener('keydown', e => {
     else if (game.mode === 'aim') { exitAim(); if (game.practice) cancelPractice(); }
   }
   if (e.code === 'KeyE') {
-    if (BENCH.key()) { }                                     // sit down on a bench, stand up
+    if (EMOTE.key()) { }                                     // pick up the club thrown away
+    else if (BENCH.key()) { }                                     // sit down on a bench, stand up
     else if (game.mode === 'walk' && game.rake >= 0) { if (!(game.rakeT > 0)) dropRake(); }     // put the rake down
     else if (game.mode === 'walk' && !game.carry && typeof nearRake === 'function' && nearRake()) pickUpRake(nearRake());
     else if (game.mode === 'walk' && typeof practiceInteract === 'function' && practiceInteract()) { }   // balls: machine, tee, putting green, put down
@@ -1507,7 +1509,7 @@ function updateWalk(dt) {
   if (run) { game.stamina -= dt / 7; if (game.stamina <= 0) { game.stamina = 0; game.exhausted = true; showMsg('Out of breath!<small>Walk a bit to recover</small>', 1.6); } }
   else game.stamina = Math.min(1, game.stamina + dt / (keys.ArrowUp || keys.ArrowDown || stick ? 12 : 5));
   if (game.exhausted && game.stamina >= 0.35) game.exhausted = false;
-  const busy = game.rakeT > 0 || DROP.busy() || REPAIR.busy();      // raking, dropping a ball, fixing a divot: stand still until it is done
+  const busy = game.rakeT > 0 || DROP.busy() || REPAIR.busy() || EMOTE.busy();      // raking, dropping a ball, fixing a divot: stand still until it is done
   const turn = busy ? 0 : clamp((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0) + (stick ? stick.turn : 0), -1, 1);
   const mv = busy || sits ? 0 : clamp((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0) + (stick ? stick.mv : 0), -0.6, 1);
   game.yaw += turn * dt * (run ? 2.0 : 1.7);
@@ -1542,6 +1544,7 @@ function updateWalk(dt) {
   const fx = -Math.sin(game.yaw), fz = -Math.cos(game.yaw);
   const cp = new THREE.Vector3(game.player.x - fx * 5.2, gy + 2.5, game.player.z - fz * 5.2);
   const lk = new THREE.Vector3(game.player.x + fx * 6, gy + 1.2, game.player.z + fz * 6);
+  HOUSES.camera(cp, gy);                                      // clear of the shelters' walls and roofs
   if (!REPAIR.camera(dt)) setCam(cp, lk, 1 - Math.exp(-dt * 5));
   // prompt
   const d = game.drop ? DROP.dist() : Math.hypot(game.player.x - game.ball.x, game.player.z - game.ball.z);
@@ -1757,7 +1760,7 @@ function updateActions() {
   if (m === 'walk' && game.swimming) items = [['ARROWS', 'Swim back to the shore']];
   else if (m === 'walk' && game.rake >= 0) items = game.rakeT > 0 ? [['', 'Raking…']] : [['R', 'Rake the sand'], ['E', 'Put the rake down']];
   else if (m === 'walk') {
-    items = BENCH.actions() || DROP.actions() || (typeof practiceActions === 'function' ? practiceActions() : null);
+    items = EMOTE.actions() || BENCH.actions() || DROP.actions() || (typeof practiceActions === 'function' ? practiceActions() : null);
     if (!items && !game.carry && typeof nearRake === 'function' && nearRake() && !nearBall()) items = [['E', 'Pick up the rake']];
     if (!items) {
       const ob = nearOtherBall(), oc = nearOtherCart();
@@ -1813,7 +1816,7 @@ function frame() {
     case 'result':
       updateFollow(dt);
       game.resultT += dt;
-      if (game.resultT > 2.2) {
+      if (game.resultT > 2.2 && !EMOTE.playing()) {
         game.mode = 'walk'; pose.mode = 'walk';
         game.player.set(golfer.root.position.x, 0, golfer.root.position.z);
         game.yaw = yawTo(game.player.x, game.player.z, game.ball.x, game.ball.z);
@@ -1826,7 +1829,7 @@ function frame() {
     case 'penalty': updateFollow(dt); break;
     case 'holed': updateFollow(dt); $('prompt').style.display = 'none'; break;
   }
-  DROP.update(dt); REPAIR.update(dt); MOVES.update(dt);
+  DROP.update(dt); REPAIR.update(dt); MOVES.update(dt); EMOTE.update(dt);
   if (NETG.on()) NETG.late();
   if (vmode() !== 'cart') updateGolfer();
   updateOccupants();      // players sitting in carts
