@@ -60,7 +60,7 @@ const TOUCH = (() => {
   canvas.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
-    if (game.mode === 'walk' && !(game.rakeT > 0)) game.yaw -= dx * 0.006;
+    if (game.mode === 'walk' && !(game.rakeT > 0) && !REPAIR.busy()) game.yaw -= dx * 0.006;
     else if (game.mode === 'cart') {
       let l = (CART.look || 0) + dx * 0.0045;
       CART.look = ((l + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;

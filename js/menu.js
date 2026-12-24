@@ -9,7 +9,9 @@ const CONTROLS_EN = `
       <p>hold <kbd>Shift</kbd> + <kbd>↑</kbd> run – watch your stamina</p>
       <p><kbd>Space</kbd> at your ball: take your stance</p>
       <p><kbd>E</kbd> interact: ball machines, fill a range tee, drop / pick up practice balls, the cart, sit on a bench, pick up / put down a bunker rake</p>
-      <p><kbd>R</kbd> with a rake in hand: rake the sand smooth (footprints, pitch marks, cart ruts)</p></div>
+      <p><kbd>R</kbd> with a rake in hand: rake the sand smooth (footprints, pitch marks, cart ruts)</p>
+      <p><kbd>R</kbd> next to a divot or pitch mark in the grass: kneel down and fix it</p>
+      <p><kbd>W</kbd> wave · <kbd>D</kbd> duck (hold the key to keep waving or stay down) – also in the cart and on a bench</p></div>
     <div><h4>Shot</h4>
       <p><b>press and drag</b> left / right on the course to aim (mouse, finger or pen) – or <kbd>←</kbd><kbd>→</kbd> (<kbd>Shift</kbd> = fine)</p>
       <p>pick a club: click it in the list, mouse wheel, or <kbd>↑</kbd><kbd>↓</kbd></p>
@@ -38,7 +40,9 @@ const CONTROLS_DE = `
       <p><kbd>Shift</kbd> + <kbd>↑</kbd> gedrückt halten: rennen – achte auf deine Ausdauer</p>
       <p><kbd>Leertaste</kbd> bei deinem Ball: Ball ansprechen</p>
       <p><kbd>E</kbd> benutzen: Ballautomaten, Range-Abschlag füllen, Übungsbälle fallen lassen / aufheben, Golfwagen, auf eine Bank setzen, Bunkerrechen aufnehmen / hinlegen</p>
-      <p><kbd>R</kbd> mit dem Rechen in der Hand: den Sand glatt rechen (Fussspuren, Einschläge, Golfwagen-Spuren)</p></div>
+      <p><kbd>R</kbd> mit dem Rechen in der Hand: den Sand glatt rechen (Fussspuren, Einschläge, Golfwagen-Spuren)</p>
+      <p><kbd>R</kbd> bei einem Divot oder einer Pitchmarke im Gras: hinknien und ausbessern</p>
+      <p><kbd>W</kbd> winken · <kbd>D</kbd> ducken (Taste halten: weiter winken oder unten bleiben) – auch im Golfwagen und auf einer Bank</p></div>
     <div><h4>Schlag</h4>
       <p><b>drücken und ziehen</b> nach links / rechts auf dem Platz zum Zielen (Maus, Finger oder Stift) – oder <kbd>←</kbd><kbd>→</kbd> (<kbd>Shift</kbd> = fein)</p>
       <p>Schläger wählen: in der Liste anklicken, Mausrad oder <kbd>↑</kbd><kbd>↓</kbd></p>
@@ -225,7 +229,7 @@ const menu = (() => {
     const r = SWISSGOLF.registry.find(x => x.id === current);
     SWISSGOLF.current = current;
     const files = r.files.map(f => r.dir + '/' + f).concat(['models/golfcart/cart_model.js', 'lib/three.min.js', 'js/people.js', 'js/trees3d.js', 'js/clubhouse.js', 'js/range.js', 'js/solids.js', 'js/wildlife.js', 'js/terrain.js', 'js/course.js', 'js/physics.js', 'textures/grass_detail.js', 'js/main.js', 'js/sky.js',
-      'js/paths.js', 'js/bridges.js', 'js/vegetation.js', 'js/buildings.js', 'js/lesbois.js', 'js/bunker.js', 'js/effects.js', 'js/ambience.js', 'js/greenread.js', 'js/drop.js', 'js/players.js', 'js/cart.js', 'js/touch.js', 'js/hud.js', 'js/ui.js', 'js/bench.js', 'js/netgame.js']);
+      'js/paths.js', 'js/bridges.js', 'js/vegetation.js', 'js/buildings.js', 'js/lesbois.js', 'js/bunker.js', 'js/effects.js', 'js/ambience.js', 'js/greenread.js', 'js/drop.js', 'js/players.js', 'js/cart.js', 'js/touch.js', 'js/hud.js', 'js/ui.js', 'js/bench.js', 'js/repair.js', 'js/moves.js', 'js/teelight.js', 'js/netgame.js']);
     try {
       for (let i = 0; i < files.length; i++) { progress('Loading ' + files[i].split('/').pop() + '…', 0.3 * i / files.length); await loadScript(files[i]); }
       window.SWISSGOLF_BOOT();

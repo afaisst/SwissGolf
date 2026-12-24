@@ -6,7 +6,8 @@
    turfShot() and turfLanding() are called by main.js and decide what mark a shot leaves, turfMark() makes it.
    Over Wi-Fi netgame.js sends every turfMark() to the others.
    ===================================================================== */
-const TURF = { im: {}, n: {}, bits: [], pelts: [], built: false };
+const TURF = { im: {}, n: {}, marks: {}, fixing: [], bits: [], pelts: [], built: false };      // marks[kind][i]: { kind, i, x, z, yaw, size, k } – k: 1 = open, 0 = fixed
+const TURF_FIX_T = 2.6;                           // s until a mark has closed (repair.js)
 const TURF_KINDS = {                              // width and length in m (length = direction of the shot), how many are kept
   divot: { w: 0.11, l: 0.24, max: 160, draw: g => divotDrawing(g, 11, false) },
   fatal: { w: 0.19, l: 0.52, max: 60, draw: g => divotDrawing(g, 23, true) },
@@ -53,10 +54,11 @@ function pitchDrawing(g) {
 }
 function buildTurf() {
   TURF.built = true;
-  for (const [k, d] of Object.entries(TURF_KINDS)) { TURF.im[k] = decalMesh(sandTexture(128, k === 'pitch' ? 128 : 256, d.draw), d.w, d.l, d.max); TURF.n[k] = 0; }
+  for (const [k, d] of Object.entries(TURF_KINDS)) { TURF.im[k] = decalMesh(sandTexture(128, k === 'pitch' ? 128 : 256, d.draw), d.w, d.l, d.max); TURF.n[k] = 0; TURF.marks[k] = []; }
 }
 function clearTurfMarks() {
-  for (const k in TURF.im) { TURF.n[k] = 0; TURF.im[k].count = 0; }
+  for (const k in TURF.im) { TURF.n[k] = 0; TURF.im[k].count = 0; TURF.marks[k] = []; }
+  TURF.fixing = [];
   for (const p of TURF.pelts) dropPelt(p); TURF.pelts = [];
 }
 
@@ -66,10 +68,20 @@ function turfMark(kind, x, z, yaw, size, dirt, surf) {
   if (!TURF.built) buildTurf();
   const im = TURF.im[kind]; if (!im) return;
   const i = TURF.n[kind]++ % TURF_KINDS[kind].max;
-  _tfQ.setFromUnitVectors(_tfUp, _tfN.fromArray(terrainNormal(x, z))).multiply(_tfQ2.setFromAxisAngle(_tfUp, yaw));
-  im.setMatrixAt(i, _tfM.compose(_tfP.set(x, Hw(x, z) + 0.01, z), _tfQ, _tfS.set(size, 1, size)));
-  im.count = Math.min(TURF.n[kind], TURF_KINDS[kind].max); im.instanceMatrix.needsUpdate = true;
+  placeTurf(TURF.marks[kind][i] = { kind, i, x, z, yaw, size, k: 1 });
+  im.count = Math.min(TURF.n[kind], TURF_KINDS[kind].max);
   if (dirt > 0) throwTurf(x, z, yaw, dirt, surf, kind === 'divot' || kind === 'fatal');
+}
+function placeTurf(m) {
+  const w = m.size * m.k, l = m.kind === 'pitch' ? w : m.k > 0 ? m.size * (0.4 + 0.6 * m.k) : 0;      // a divot closes from the sides, a pitch mark all around
+  _tfQ.setFromUnitVectors(_tfUp, _tfN.fromArray(terrainNormal(m.x, m.z))).multiply(_tfQ2.setFromAxisAngle(_tfUp, m.yaw));
+  const im = TURF.im[m.kind]; im.setMatrixAt(m.i, _tfM.compose(_tfP.set(m.x, Hw(m.x, m.z) + 0.01, m.z), _tfQ, _tfS.set(w, 1, l))); im.instanceMatrix.needsUpdate = true;
+}
+// somebody repairs the turf at (x, z): all marks there close, and the flaps of turf that flew out of them are put back
+function fixTurf(x, z) {
+  const here = o => Math.hypot(o.x - x, o.z - z) < 0.3;
+  for (const k in TURF.marks) for (const m of TURF.marks[k]) if (m.k === 1 && here(m)) { m.k = 0.999; TURF.fixing.push(m); }
+  TURF.pelts = TURF.pelts.filter(p => { if (!here(p.from)) return true; dropPelt(p); return false; });
 }
 
 // the club has hit the ball (st: the shot, lie: where the ball lay)
@@ -127,11 +139,15 @@ function throwTurf(x, z, yaw, k, surf, club) {
     const m = new THREE.Mesh(TURF.peltGeo, new THREE.MeshStandardMaterial({ color: green.clone().multiplyScalar(0.6), vertexColors: true, roughness: 1 }));
     const s = (i ? 0.06 + Math.random() * 0.05 : 0.12 + 0.12 * k), f = (2 + Math.random() * 2.5) * (0.6 + 0.6 * k), side = (Math.random() - 0.5) * 1.4;
     m.scale.set(s, s * 0.7, s); m.position.set(x, y0 + 0.02, z); m.castShadow = true; m.receiveShadow = true; world.add(m);
-    TURF.pelts.push({ m, s, fly: true, v: new THREE.Vector3(dx * f - dz * side, 2 + Math.random() * 1.8, dz * f + dx * side), w: (Math.random() - 0.5) * 16 });
+    TURF.pelts.push({ m, s, from: { x, z }, fly: true, v: new THREE.Vector3(dx * f - dz * side, 2 + Math.random() * 1.8, dz * f + dx * side), w: (Math.random() - 0.5) * 16 });
   }
   while (TURF.pelts.length > 80) dropPelt(TURF.pelts.shift());
 }
 function updateTurf(dt) {
+  TURF.fixing = TURF.fixing.filter(m => {
+    if (TURF.marks[m.kind][m.i] !== m) return false;                       // (its place has been taken by a new mark)
+    m.k = Math.max(0, m.k - dt / TURF_FIX_T); placeTurf(m); return m.k > 0;
+  });
   for (let s = TURF.bits.length - 1; s >= 0; s--) {
     const B = TURF.bits[s]; B.t += dt;
     for (let i = 0; i < B.N; i++) {

@@ -1063,7 +1063,7 @@ function startHole(tee = game.tee, how = 'tee') {
 function goToHole(no, how = 'tee') {
   setHole(no);
   startHole(game.tee, how);
-  if (how === 'walk') showMsg(`Hole ${no}<small>Make your way to the ${game.tee} tee – follow the beacon</small>`, 3.5);
+  if (how === 'walk') showMsg(`Hole ${no}<small>Make your way to the ${game.tee} tee – follow the yellow light</small>`, 3.5);
 }
 function placeBallMesh() {
   if (PLAYERS.length) { refreshBalls(); return; }
@@ -1403,14 +1403,15 @@ addEventListener('keydown', e => {
   if (e.repeat && !e.code.startsWith('Arrow')) return;
   keys[e.code] = true;
   if (uiKey(e)) return;
-  if (game.mode === 'intro' || DROP.busy()) return;
-  if (e.code === 'KeyR' && game.mode === 'walk') {          // R: rake the sand (restarting a hole is in the menu now)
-    if (game.rake >= 0) startRaking(); else if (typeof nearRake === 'function' && nearRake()) showMsg('Pick up the rake first<small>press E</small>', 1.4);
+  if (game.mode === 'intro' || DROP.busy() || REPAIR.busy()) return;
+  if (e.code === 'KeyR' && game.mode === 'walk') {          // R: rake the sand, fix a divot (restarting a hole is in the menu now)
+    if (game.rake >= 0) startRaking(); else if (REPAIR.key()) { } else if (typeof nearRake === 'function' && nearRake()) showMsg('Pick up the rake first<small>press E</small>', 1.4);
     return;
   }
   if (e.code === 'KeyG' && !e.repeat && !['intro', 'penalty', 'holed'].includes(game.mode)) toggleGreenRead();
   if (e.code === 'KeyJ' && NETG.on()) NETG.jump();
   if (e.code === 'KeyT' && NETG.on()) NETG.toggleWatch();
+  if (MOVES.key(e)) return;                                 // W: wave, D: duck
   if (e.code === 'KeyM') ui.toggleMap();
   if (e.code === 'KeyN') sfx.setMuted(!sfx.muted);
   if (e.code === 'Space') {
@@ -1501,16 +1502,16 @@ function updateWalk(dt) {
   game.inWater = pDepth > 0.05; game.swimming = swim;
   const stick = typeof TOUCH !== 'undefined' ? TOUCH.walk() : null;      // touch joystick (analog)
   const sits = BENCH.seated();                               // on a bench: only look around
-  const wantsRun = (runKeyHeld() && keys.ArrowUp || (stick && stick.run)) && !wade && !sits;
+  const wantsRun = (runKeyHeld() && keys.ArrowUp || (stick && stick.run)) && !wade && !sits && !MOVES.low();
   const run = wantsRun && !game.exhausted && game.stamina > 0;
   if (run) { game.stamina -= dt / 7; if (game.stamina <= 0) { game.stamina = 0; game.exhausted = true; showMsg('Out of breath!<small>Walk a bit to recover</small>', 1.6); } }
   else game.stamina = Math.min(1, game.stamina + dt / (keys.ArrowUp || keys.ArrowDown || stick ? 12 : 5));
   if (game.exhausted && game.stamina >= 0.35) game.exhausted = false;
-  const busy = game.rakeT > 0 || DROP.busy();                // raking or dropping a ball: stand still until the strokes are done
+  const busy = game.rakeT > 0 || DROP.busy() || REPAIR.busy();      // raking, dropping a ball, fixing a divot: stand still until it is done
   const turn = busy ? 0 : clamp((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0) + (stick ? stick.turn : 0), -1, 1);
   const mv = busy || sits ? 0 : clamp((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 0.6 : 0) + (stick ? stick.mv : 0), -0.6, 1);
   game.yaw += turn * dt * (run ? 2.0 : 1.7);
-  const speed = mv * (swim ? 0.9 : (run ? 5.2 : game.exhausted ? 1.15 : 1.45) * (1 - 0.55 * clamp(pDepth / 1.0, 0, 1)));
+  const speed = mv * (swim ? 0.9 : (run ? 5.2 : MOVES.low() ? 0.8 : game.exhausted ? 1.15 : 1.45) * (1 - 0.55 * clamp(pDepth / 1.0, 0, 1)));
   game.running = run && Math.abs(mv) > 0;
   if (Math.abs(speed) > 0.01) {
     const fx = -Math.sin(game.yaw), fz = -Math.cos(game.yaw);
@@ -1541,7 +1542,7 @@ function updateWalk(dt) {
   const fx = -Math.sin(game.yaw), fz = -Math.cos(game.yaw);
   const cp = new THREE.Vector3(game.player.x - fx * 5.2, gy + 2.5, game.player.z - fz * 5.2);
   const lk = new THREE.Vector3(game.player.x + fx * 6, gy + 1.2, game.player.z + fz * 6);
-  setCam(cp, lk, 1 - Math.exp(-dt * 5));
+  if (!REPAIR.camera(dt)) setCam(cp, lk, 1 - Math.exp(-dt * 5));
   // prompt
   const d = game.drop ? DROP.dist() : Math.hypot(game.player.x - game.ball.x, game.player.z - game.ball.z);
   const pr = $('prompt');
@@ -1763,6 +1764,7 @@ function updateActions() {
       else if (nearCart()) items = NETG.on() ? NETG.cartActions() : CART.broken ? [['', CART.flooded ? 'The cart drowned – you have to walk' : 'The cart is broken down – you have to walk']] : [['E', 'Get in the golf cart']];
       else if (oc) items = [['', `That's cart ${oc.num} – your clubs are on cart ${CART.num}`]];
     }
+    if (REPAIR.busy()) items = REPAIR.actions(); else if (!DROP.busy()) { const fix = REPAIR.actions(); if (fix) items = (items || []).concat(fix); }
     // standing still with nothing to do here: show how to walk and run (gone as soon as the golfer moves)
     const moving = keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || (typeof TOUCH !== 'undefined' && TOUCH.stickHeld());
     const now = performance.now(); if (moving || !game.idleSince) game.idleSince = now;
@@ -1821,13 +1823,14 @@ function frame() {
       break;
     case 'holed': updateFollow(dt); $('prompt').style.display = 'none'; break;
   }
-  DROP.update(dt);
+  DROP.update(dt); REPAIR.update(dt); MOVES.update(dt);
   if (NETG.on()) NETG.late();
   if (vmode() !== 'cart') updateGolfer();
   updateOccupants();      // players sitting in carts
   // ball beacons in the players' colours (help finding the balls from afar)
   if (PLAYERS.length) updateBeacons();
   else { const dB = camera.position.distanceTo(game.ball); beacon.visible = (game.mode === 'walk' || game.mode === 'cart') && dB > 12; beacon.position.set(game.ball.x, game.ball.y + 7, game.ball.z); beacon.scale.set(Math.max(1, dB / 40), 1, Math.max(1, dB / 40)); }
+  TEELIGHT.update(dt);                                       // after a hole: yellow light on the next tee
   if (game.mode !== 'walk' && game.mode !== 'cart') $('stamina').style.display = 'none';
   // sun shadow follows the action
   const focus = vmode() === 'flight' && !BALLCAM.active ? ballMesh.position : vmode() === 'cart' ? CART.group.position : golfer.root.position;

@@ -382,7 +382,7 @@ const ui = (() => {
       const now = p.holed ? `✓ ${p.scores[COURSE.number]}` : live.strokes;
       const net = NETG.chip(p.i);                               // over Wi-Fi: 'you', 'away'
       return { sig: [p.i === turnNow(), now, rel, played.length, p.inCart, net].join(), html: `<div class="pchip ${p.i === turnNow() ? 'on' : ''} ${p.holed ? 'done' : ''} ${net}" data-i="${p.i}" style="--pc:${p.col.css}">
-        ${PLAYERS.length > 1 ? `<kbd>${p.i + 1}</kbd>` : ''}<span class="pdot"></span><span class="pname">${p.name}</span>${net ? `<em>${net}</em>` : ''}
+        ${PLAYERS.length > 1 ? `<kbd>${p.i + 1}</kbd>` : ''}<span class="pdot"></span><span class="pname">${p.name}</span>${net ? `<em>${net === 'away' ? 'left the game' : net}</em>` : ''}
         <span class="pnow" title="strokes on this hole">${now}</span><span class="prel">${played.length ? relPar(rel) : 'E'}</span></div>` };
     };
     const chips = PLAYERS.map(chip), sig = chips.map(c => c.sig).join('|') + COURSE.number;

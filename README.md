@@ -35,7 +35,7 @@ water, paths and buildings come from OpenStreetMap.
   the surface (green, fringe, fairway, rough, bunker, path …), trees that catch or deflect the ball, cups that lip out.
 - **Rules of Golf**: penalty areas (Rule 17) with back-on-the-line, lateral and stroke-and-distance relief, out of
   bounds (Rule 18.2 / Model Local Rule E-5), honour on the tee, score card with statistics (fairways, putts,
-  penalties, longest drive). After a hole you walk or drive on to the next tee (or jump straight there).
+  penalties, longest drive). After a hole you walk or drive on to the next tee, marked by a tall yellow light (or jump straight there).
 - **Golf carts**: drive to your ball with a speedometer, first or third person view (with a rear-view mirror that turns on when you reverse, if you sit inside), look around freely. Crash
   into trees, buildings or a bridge and the cart gets dented – too many crashes and it breaks down in a cloud of
   smoke. Drive into a pond and it sinks into the water (deep water floods it; you climb out and wade or swim back).
@@ -95,12 +95,13 @@ Everybody walks and drives at the same time. Only hitting goes in turns, the bal
 next is marked with an arrow and named at the top of the screen. `T` watches that player, `J` jumps straight to your ball. Any cart with a
 free seat can be used: stop next to somebody and he can get in with `E`. The first one in drives, the other rides along.
 After a hole everybody walks or drives on to the next tee (`J` jumps there); the card also offers to put all players there at once.
-Weather, wind, time of day and restarting a hole are up to the host. If somebody closes the browser, the host plays for them
-until they come back to the same address. 
+Weather, wind, time of day and restarting a hole are up to the host. If somebody closes the browser or the laptop, the pill
+at the top says *left the game*, and their player waits until they come back to the same address. When it is their turn meanwhile, the
+host can press **Play this shot for them** (`T`); nothing happens unless the host does. 
 
 The host program saves the round after every turn, in `multiplayer/saved/` on the host computer (the last ten rounds are kept; a
 finished round is removed). To continue, start the host program again: the host presses **Continue** under *Saved rounds*, everybody
-who has the same name as before gets their player back (or presses **That's me**), and the host plays for those who are missing.
+who has the same name as before gets their player back (or presses **That's me**), and those who are missing wait in the same way until they join.
 Scores, balls and carts are where they were.
 
 If the others cannot open the address: check that all computers are in the same Wi-Fi, that the network lets computers reach each other
@@ -122,6 +123,8 @@ The help bar at the bottom of the screen shows the keys you need at every moment
 | **Ball rolling** | hold `Space` to fast-forward |
 | **Interact** `E` | get in / out of the cart, sit down on a bench (two seats) / stand up, take balls at a ball machine, fill a range tee, drop / pick up a practice ball, pick up / put down a bunker rake |
 | **Rake** `R` | with a rake in hand: rake the sand smooth – footprints, pitch marks and cart ruts disappear |
+| **Fix the turf** `R` | next to a divot or pitch mark: kneel down and close it with a repair tool |
+| **Wave** `W`, **duck** `D` | hold the key to keep waving or stay down; also in the cart and on a bench, and the others see it over Wi-Fi |
 | **Cart** | `↑` `↓` `←` `→` drive · `Space` brake · `V` first / third person · drag the mouse to look around · `C` look ahead |
 | **Green** | `G` read the green |
 | **Map** | `M` or the button in its corner: big map |

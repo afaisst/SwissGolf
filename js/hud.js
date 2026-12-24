@@ -82,7 +82,9 @@ const HUD = (() => {
     const btn = $h('mullBtn'); if (!btn) return;
     mullUntil = performance.now() + MULL_S * 1000;
     btn.classList.remove('hidden');
-    btn.onclick = ev => { ev.stopPropagation(); if (typeof mulligan === 'function' && mulligan()) hideMull(); };
+    btn.querySelector('.mu-go').onclick = ev => { ev.stopPropagation(); if (typeof mulligan === 'function' && mulligan()) hideMull(); };
+    // × – no mulligan wanted: play on at once (over Wi-Fi the turn passes to the next player)
+    btn.querySelector('.mu-x').onclick = ev => { ev.stopPropagation(); game.mullSnap = null; hideMull(); if (game.mode === 'result') game.resultT = 9; };
   }
   function hideMull() { mullUntil = 0; const b = $h('mullBtn'); if (b) b.classList.add('hidden'); }
   function mullFrame() {

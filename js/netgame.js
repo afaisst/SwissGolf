@@ -9,8 +9,8 @@
 // The ball flight is recorded, not recomputed, so everybody sees exactly the shot that was hit.
 // Cart seats are given out by the helper (g / o): the first one in a cart drives, the second one rides along.
 //
-// What this browser shows (focus()): its own player; the current player while it plays for somebody who is away; or, in
-// mode 'watch', the current player through his eyes (T, and for everybody when the hole is over).
+// What this browser shows (focus()): its own player; the current player while it plays for somebody who is away (only after T,
+// so nobody is suddenly pulled out of a cart); or, in mode 'watch', the current player through his eyes (T).
 //
 // The game's own functions are wrapped here (at the bottom) instead of being changed in their files.
 'use strict';
@@ -21,11 +21,14 @@ const NETG = (() => {
   let on = false, myIdx = -1, inner = 0, tell = 0;     // inner: our own calls of wrapped functions; tell: messages everybody should see
   let epoch = 0, seq = 0, stBy = 0, turn = 0, over = false, turnDue = false, startT = 0, watching = false, home = [];
   let tl = [], offs = {}, R = [], traj = [], flightT0 = 0;      // R[i]: the pictures of player i, { q: still to come, A: the last one shown }
-  let lastSent = 0, lastSig = '', samples = [], leftT = 0;
+  let helping = false;                                 // we have agreed to play this turn for somebody who is away
+  let lastSent = 0, lastSig = '', samples = [], leftT = 0, fixes = [], fixSeen = {};      // fixes: divots others are closing; fixSeen: the last one of each player
   const isCtl = () => on && NET.room && NET.room.ctl === NET.room.you;
   const r3 = v => Math.round(v * 1000) / 1000;
   const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
   const cur = () => PLAYERS[CUR], turnP = () => PLAYERS[turn];
+  const absent = () => isCtl() && !over && turn !== myIdx && !helping;       // it is up to us to play for somebody, but we have not taken over yet
+  const gone = i => { const q = NET.room && NET.room.players[i]; return !!q && !q.online; };
   const nameTag = p => `<span style="color:${p.col.css}">●</span> ${p.name}`;
   const pinM = p => p.ballOnTee ? 'on the tee' : `${fmt(distToPin(p.ball.x, p.ball.z))} to the pin`;
   const own = fn => { inner++; try { return fn(); } finally { inner--; } };
@@ -51,6 +54,7 @@ const NETG = (() => {
   function commit(next = turn, fresh = false, quiet = fresh, how = 'tee') {
     turnDue = false; if (!fresh) sendFrame(true);
     if (fresh && how === 'tee') { R = []; seat({ occ: [] }); makeRoom(); }
+    if (fresh || next !== turn) helping = false;
     turn = next; seq++; stBy = NET.room.you;
     const st = Object.assign(snapshot(), { how }); NET.last = { ctl: NET.room.ctl, st };
     NET.send('s', turn, over ? 1 : 0, fresh && how === 'tee' ? 1 : 0, JSON.stringify(st));
@@ -98,6 +102,7 @@ const NETG = (() => {
       }
       for (const k of ['ballOnTee', 'strokes', 'prev', 'drop'].concat(fresh && !stay ? ['yaw'] : [])) game[k] = cur()[k];
       trail.material.opacity = 0.35; if (fresh) camSnap = true;
+      if (fresh || st.cur !== turn) helping = false;
       turn = st.cur; refreshBalls();
       if (fresh && !stay && !over) ui.holeBanner((COURSE.teeSpots[game.tee] || Object.values(COURSE.teeSpots)[0]).len);     // (now with the right wind)
     });
@@ -107,13 +112,13 @@ const NETG = (() => {
     else if (stay) onward();
     else if (!fresh || isCtl()) announce();
   }
-  function onward() { showMsg(`Hole ${COURSE.number}<small>Make your way to the ${PLAYERS[myIdx].tee} tee – follow the beacon</small>`, 3.5); if (isCtl()) document.title = '⛳ Your turn – SwissGolf'; }
+  function onward() { showMsg(`Hole ${COURSE.number}<small>Make your way to the ${PLAYERS[myIdx].tee} tee – follow the yellow light</small>`, 3.5); if (isCtl()) document.title = '⛳ Your turn – SwissGolf'; }
   const freshStart = () => PLAYERS.forEach(p => { p.cart = home[p.i]; p.inCart = false; });      // back to the cart chosen in the lobby
   // what do I see and steer? (see the top of the file)
   function settle() {
     if (!on || !PLAYERS.length || game.mode === 'intro') return;
-    if (over) { if (game.mode !== 'holed') { focus(turn, true); game.wmode = 'holed'; } }
-    else if (isCtl()) { watching = false; focus(turn, false); }
+    if (over) { if (game.mode !== 'holed') { focus(myIdx, true); game.wmode = 'holed'; } }
+    else if (isCtl()) { watching = false; focus(absent() ? myIdx : turn, false); }
     else focus(turn === myIdx || watching ? turn : myIdx, turn === myIdx || watching);
     updateHUD();
   }
@@ -136,7 +141,7 @@ const NETG = (() => {
     if (over) return;
     const P = turnP(), nth = `${ordinal((turn === CUR ? game.strokes : P.strokes) + 1)} shot · ${pinM({ ballOnTee: turn === CUR ? game.ballOnTee : P.ballOnTee, ball: P.ball })}`;
     if (!isCtl()) { showMsg(`${nameTag(P)}<small>${nth}</small>`, 2.2); document.title = 'SwissGolf'; return; }
-    showMsg(turn === myIdx ? `Your turn!<small>${nth}</small>` : `${nameTag(P)}<small>is away – you play this shot for them</small>`, 3);
+    showMsg(turn === myIdx ? `Your turn!<small>${nth}</small>` : `${nameTag(P)}<small>${helping ? 'You play this shot for them' : 'left the game – press T to play this shot for them'}</small>`, 3);
     sfx.thock(); setTimeout(() => sfx.thock(), 160);
   }
   function setWindBase(w) { if (w && isFinite(w.x) && isFinite(w.z)) { wind.base.x = wind.x = +w.x; wind.base.z = wind.z = +w.z; } }
@@ -232,7 +237,8 @@ const NETG = (() => {
     if (!force && now - lastSent < (quick ? 33 : 66)) return;
     const q = P.fig.root.position, s = P.pose, c = seatOf(i), drives = !!c && c.occ[0] === i, yaw = r3(act ? game.yaw : P.yaw);
     const f = { i, q: seq, m, p: [r3(q.x), r3(q.y), r3(q.z), r3(P.fig.root.rotation.y)], yaw, c: act ? game.club : P.club,
-      ps: [s.mode, r3(s.phase), r3(s.theta), r3(s.cock), r3(s.speed), s.swim ? 1 : 0, r3(s.drop || 0)] };
+      ps: [s.mode, r3(s.phase), r3(s.theta), r3(s.cock), r3(s.speed), s.swim ? 1 : 0, r3(s.drop || 0), r3(s.fix || 0), r3(s.hi || 0), r3(s.hiT || 0), r3(s.duck || 0)] };
+    if (act && REPAIR.mark()) f.fx = REPAIR.mark().map(r3);                 // fixing a divot: anybody can, at any time, so it goes with the pictures
     if (drives) f.ct = [c.idx, r3(c.x), r3(c.z), r3(c.yaw), r3(c.speed), r3(c.steer || 0), c.broken ? 1 : 0, c.flooded ? 1 : 0];
     if (ctl) {                                                           // the shot, for those who watch
       const b = ballMesh.position;
@@ -259,6 +265,7 @@ const NETG = (() => {
       if (kind === 'e') { if (!isCtl()) tl.push({ kind, d }); return; }
       if (d.s && !isCtl()) for (let i = 0; i + 3 < d.s.length; i += 4) traj.push([d.s[i], d.s[i + 1], d.s[i + 2], d.s[i + 3], d.rl]);
       if (!PLAYERS[d.i]) return;
+      if (d.fx && d.by !== NET.room.you && fixSeen[d.i] !== d.fx[2]) { fixSeen[d.i] = d.fx[2]; fixes.push(d); }
       const r = R[d.i] = R[d.i] || { q: [], A: null }; r.q.push(d); if (r.q.length > 200) r.q.splice(0, 150);
     } else if (kind === 's') {
       if (d.st) {
@@ -305,12 +312,24 @@ const NETG = (() => {
 
   /* ================= every frame ================= */
   const due = d => d.t + (offs[d.by] ?? live() - d.t) + DELAY;
+  // tell everybody when somebody leaves the round or comes back
+  let left = [];
+  function whoLeft() {
+    PLAYERS.forEach((p, i) => {
+      const g = gone(i); if (g === !!left[i]) return;
+      left[i] = g; if (i !== myIdx) showMsg(`${nameTag(p)}<small>${g ? 'left the game – their player waits until they are back' : 'is back in the game'}</small>`, 3.5);
+    });
+  }
   function tick(dt) {
     if (!NET.room || !PLAYERS.length) return;
+    whoLeft();
     const now = live();
     if (isCtl()) {
       const s = tl.filter(x => x.kind === 's').pop(); tl = [];
       if (s) apply(s.d); else if (game.mode === 'watch' && !over) settle();                      // it is our turn now
+      if (turn !== myIdx && !over && !turnDue && !SHOT.includes(game.mode) && !DROP.busy()) {                             // he is back: his turn again
+        const q = NET.room.players[turn]; if (q && q.online && q.ready) { helping = false; commit(turn); }
+      }
       turnCheck();
     } else {
       if (!over && SHOT.includes(game.mode)) { ui.hideCard(); HUD.hideMull(); game.mode = 'walk'; pose.mode = 'walk'; }        // (control was taken away)
@@ -322,6 +341,7 @@ const NETG = (() => {
       }
       settleIfWrong();
     }
+    fixes = fixes.filter(d => { if (due(d) > now) return true; fixTurf(+d.fx[0], +d.fx[1]); return false; });
     const mv = mover();
     for (const p of PLAYERS) if (p.i !== mv) remote(p, dt); else if (p.i !== CUR) { const s = seatOf(p.i); if (s && s.occ[0] === p.i) s.speed = 0; }
     stepAside(); marker(); turnTag();
@@ -342,16 +362,17 @@ const NETG = (() => {
   function remote(p, dt) {
     const S = sample(p.i), c = seatOf(p.i); if (!S) { if (!c) { p.pose.speed = 0; if (p.i !== CUR) parkFigure(p); } return; }
     const { A, B, k } = S, L = (a, b) => lerp(a, b, k), act = p.i === CUR, set = (n, v) => { p[n] = v; if (act) game[n] = v; }, g = p.fig.root;
+    { const f = j => S.stale ? 0 : L(A.ps[j] || 0, B.ps[j] || 0); p.pose.hi = f(8); p.pose.hiT = f(9); p.pose.duck = f(10); }       // waving and ducking, also in a cart (moves.js)
     set('yaw', lerpA(A.yaw, B.yaw, k)); set('club', clamp(A.c | 0, 0, CLUBS.length - 1));
     if (c) { if (c.occ[0] === p.i && A.ct && A.ct[0] === c.idx) moveCart(c, A.ct, B.ct && B.ct[0] === c.idx ? B.ct : A.ct, k, S.stale, dt); }     // (updateOccupants() seats him)
     else if (A.m !== 'cart') {
       const x = L(A.p[0], B.p[0]), z = L(A.p[2], B.p[2]), ps = p.pose, far = Math.hypot(A.p[0] - B.p[0], A.p[2] - B.p[2]) > 4;             // (jumped to the ball)
       p.pos.set(far ? A.p[0] : x, 0, far ? A.p[2] : z); g.position.set(p.pos.x, far ? A.p[1] : L(A.p[1], B.p[1]), p.pos.z); g.rotation.set(0, lerpA(A.p[3], B.p[3], k), 0); g.visible = true;
-      ps.mode = A.ps[0]; ps.phase = L(A.ps[1], B.ps[1]); ps.theta = L(A.ps[2], B.ps[2]); ps.cock = L(A.ps[3], B.ps[3]); ps.speed = S.stale ? 0 : L(A.ps[4], B.ps[4]); ps.swim = !!A.ps[5]; ps.drop = A.ps[6]; ps.chair = ps.mode === 'sit'; ps.drive = false;
+      ps.mode = A.ps[0]; ps.phase = L(A.ps[1], B.ps[1]); ps.theta = L(A.ps[2], B.ps[2]); ps.cock = L(A.ps[3], B.ps[3]); ps.speed = S.stale ? 0 : L(A.ps[4], B.ps[4]); ps.swim = !!A.ps[5]; ps.drop = A.ps[6]; ps.fix = S.stale ? 0 : B.ps[7] > A.ps[7] ? L(A.ps[7], B.ps[7]) : A.ps[7] || 0; ps.chair = ps.mode === 'sit'; ps.drive = false;
       if (p.i === turn && A.m === 'flight' && traj.length) { ps.look = ps.look || new THREE.Vector3(); ps.look.set(traj[0][1], traj[0][2], traj[0][3]); ps.lookK = Math.min(1, (ps.lookK || 0) + dt * 1.6); }
       else if (A.m === 'walk') { ps.look = null; ps.lookK = 0; }
       if (!act) updateGolfer(p.fig, ps, p.club);
-    }
+    } else if (!act && gone(p.i)) parkFigure(p);                               // he left while sitting in a cart: he stands beside it
     if (p.i !== turn || A.q !== seq || !A.b) return;
     // the shot: ball, strokes, dropping area
     const was = act ? game : p, moved = was.strokes !== A.k || was.ballOnTee !== !!A.ot || p.ball.x !== A.b[0] || p.ball.z !== A.b[1];
@@ -434,8 +455,9 @@ const NETG = (() => {
     sendFrame(false);
   }
   function toggleWatch() {
-    if (over || isCtl() || turn === myIdx || DROP.busy() || !['walk', 'cart', 'watch'].includes(game.mode)) return;
+    if (over || turn === myIdx || DROP.busy() || REPAIR.busy() || !['walk', 'cart', 'watch'].includes(game.mode)) return;
     if (game.mode === 'cart' && !rider() && Math.abs(CART.speed) > 0.5) { showMsg('Stop the cart first', 1.2); return; }
+    if (isCtl()) { if (!turnDue) { helping = !helping; settle(); if (helping) announce(); } return; }                  // play for somebody who is away, or back to our own player
     watching = !watching; settle();
   }
 
@@ -454,7 +476,7 @@ const NETG = (() => {
     let el = $('turnTag'); if (!el) { el = document.createElement('div'); el.id = 'turnTag'; $('playersBar').after(el); el.onclick = toggleWatch; }
     const P = turnP(), mine = turn === myIdx, c = turn === CUR ? game : P, A = R[turn] && R[turn].A;
     const busy = turnDue || (A && A.q === seq && SHOT.includes(A.m)) || (turn === CUR && SHOT.includes(game.mode));
-    const html = over || !P || (mine && turnDue) ? '' : mine ? `<b>${isCtl() ? 'Your turn' : 'The host plays for you'}</b>` : `<i style="background:${P.col.css}"></i><b>${P.name}</b><span>${busy ? 'is playing' : `is next · ${pinM({ ballOnTee: c.ballOnTee, ball: P.ball })}`}</span>${isCtl() ? '' : `<kbd>T</kbd><span>${watching ? 'back to your player' : 'watch'}</span>`}`;
+    const html = over || !P || (mine && turnDue) ? '' : mine ? `<b>${isCtl() ? 'Your turn' : 'The host plays for you'}</b>` : `<i style="background:${P.col.css}"></i><b>${P.name}</b><span>${gone(turn) && !helping && !busy ? 'left the game' : busy ? 'is playing' : `is next · ${pinM({ ballOnTee: c.ballOnTee, ball: P.ball })}`}</span>${isCtl() ? turnDue ? '' : helping ? '<kbd>T</kbd><span>back to your player</span>' : '<span class="tbtn">Play this shot for them</span><kbd>T</kbd>' : `<kbd>T</kbd><span>${watching ? 'back to your player' : 'watch'}</span>`}`;
     if (html === tagSig) return; tagSig = html; el.innerHTML = html; el.className = html ? mine && isCtl() ? 'on mine' : 'on' : '';
   }
 
@@ -466,15 +488,16 @@ const NETG = (() => {
       const w = turn === myIdx ? [['', 'The host plays this shot for you']] : [['T', 'Back to your player']];
       return game.wmode === 'flight' ? null : w;
     }
-    if (rider()) return [['', `${PLAYERS[CART.occ[0]].name} is driving`]].concat(Math.abs(CART.speed) < 0.6 ? [['E', 'Get out']] : [], [['V', 'Change view'], ['DRAG', 'Look around']]);
-    if (game.mode !== 'walk' || DROP.busy() || game.rake >= 0) return items;
-    if (isCtl() && !turnDue) { const w = waitingFor(); if (w && nearBall()) return [['', `Waiting for ${w} to load the course…`]]; }
+    if (absent()) items = [['T', `Play this shot for ${turnP().name}`]].concat(items || []);
+    if (rider()) return (absent() ? [items[0]] : []).concat([['', `${PLAYERS[CART.occ[0]].name} is driving`]]).concat(Math.abs(CART.speed) < 0.6 ? [['E', 'Get out']] : [], [['V', 'Change view'], ['DRAG', 'Look around']]);
+    if (game.mode !== 'walk' || DROP.busy() || REPAIR.busy() || game.rake >= 0) return items;
+    if (isCtl() && !turnDue && !absent()) { const w = waitingFor(); if (w && nearBall()) return [['', `Waiting for ${w} to load the course…`]]; }
     else if (nearBall() && !turnDue) items = [['', `Wait – ${turnP().name} is next to hit`]].concat((items || []).filter(i => i[0] !== 'SPACE'));
     if (canJump()) return (items || []).concat([['J', game.drop ? 'Jump to the dropping area' : game.ballOnTee ? 'Jump to the tee' : 'Jump to your ball']]);
     return items;
   }
   const jumpDist = () => game.drop ? DROP.dist() : Math.hypot(game.player.x - game.ball.x, game.player.z - game.ball.z);
-  const canJump = () => game.mode === 'walk' && !DROP.busy() && !cur().holed && jumpDist() > 6;
+  const canJump = () => game.mode === 'walk' && !DROP.busy() && !REPAIR.busy() && !cur().holed && jumpDist() > 6;
   // nobody has to walk 200 m: J puts the golfer right behind his ball
   function jump() {
     if (!canJump()) return;
@@ -494,7 +517,7 @@ const NETG = (() => {
     epoch = 1; over = false; if (game.mode === 'watch') game.mode = 'walk'; commit(CUR, true);
   }
   function started() {
-    startT = live(); tl = []; offs = {}; R = []; traj = []; turnDue = false; over = false; epoch = seq = stBy = 0; turn = CUR; samples = []; watching = false; leftT = 0; home = PLAYERS.map(p => p.cart);
+    startT = live(); tl = []; offs = {}; R = []; traj = []; turnDue = false; over = helping = false; left = []; epoch = seq = stBy = 0; turn = CUR; samples = []; fixes = []; fixSeen = {}; watching = false; leftT = 0; home = PLAYERS.map(p => p.cart);
     document.body.classList.add('netplay'); document.body.classList.toggle('nethost', NET.isHost());
     NET.send('r');
     if (NET.last && NET.last.st) apply(NET.last);

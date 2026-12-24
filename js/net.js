@@ -101,7 +101,7 @@ const NET = (() => {
     return `<h4>Continue a saved round</h4><div class="nsave"><div>${saveHead(v)}</div></div>
       ${v.players.map((q, i) => { const w = by(i), r = relPar(v.course, q.scores); return `<div class="np"><i style="background:${COLS[q.color] || '#fff'}"></i><b>${esc(q.name)}</b>${r ? `<em>${r}</em>` : ''}
         ${w ? `<span>${w.pid === room.you ? 'you' : 'is here'}</span>` : `<button class="nthat" data-seat="${i}">That's me</button>`}</div>`; }).join('')}
-      ${!p || p.seat === undefined ? '<p class="nwait">Which player are you?</p>' : host ? `<button class="big" data-a="go">Continue round</button>${free.length ? '<p class="hint">You play for those who are not here. They can still join later.</p>' : ''}` : '<p class="nwait">Waiting for the host to continue the round…</p>'}
+      ${!p || p.seat === undefined ? '<p class="nwait">Which player are you?</p>' : host ? `<button class="big" data-a="go">Continue round</button>${free.length ? '<p class="hint">Those who are not here wait until they join. You can play a shot for them when it is their turn.</p>' : ''}` : '<p class="nwait">Waiting for the host to continue the round…</p>'}
       ${host ? '<button class="nlink" data-load="">Start a new round instead</button>' : p ? '<button class="nlink" data-a="leave">Leave</button>' : ''}`;
   }
 

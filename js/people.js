@@ -594,7 +594,51 @@ const PEOPLE = (() => {
 
   /* ---------------- golfer poses ---------------- */
   const tmp = (x, y, z) => V(x, y, z);
+  // fixing a divot (repair.js): one knee on the ground, the club beside it, the right hand with the tool at the mark in front
+  function kneel(g, ps, club) {
+    const S = REPAIR.stage(ps.fix), k = S.down, y = (x, z) => REPAIR.ground(g.root, x, z), sz = REPAIR.SPOT / g.root.scale.z, y0 = y(0, sz);
+    const mix = (a, b) => a.lerp(b, k);
+    torso(g, mix(tmp(0, PELVIS_Y, 0), tmp(0, 0.47, -0.1)), qx(0.016 + 0.62 * k), qyx(0.12 * k, 0.04 + 1.13 * k), qx(0.06 + 0.95 * k));
+    const yF = y(0.17, 0.27), yB = y(-0.12, -0.5);
+    legs(g, [{ pos: mix(tmp(HIP_X + 0.01, ANKLE_H, 0.02), tmp(0.17, ANKLE_H + yF, 0.27)), yaw: 0.05 + 0.1 * k },
+      { pos: mix(tmp(-HIP_X - 0.01, ANKLE_H, 0.02), tmp(-0.12, 0.13 + yB, -0.5)), yaw: -0.05, pitch: 1.15 * k, toe: -1.1 * k }],
+      [tmp(0.1 + 0.3 * k, 0.4 * k, 1), mix(tmp(-0.1, 0, 1), tmp(-0.1, -1, 0.5))]);
+    const hL = armFK(g, 0, 0, 0.2, 0.15), hR = armFK(g, 1, 0, 0.25, 0.05);
+    // left hand: on the grass beside the mark, at the end it pats the turf flat
+    const L = tmp(0.2, y(0.2, sz - 0.08) + 0.055, sz - 0.08);
+    if (S.pat) L.lerp(tmp(0.02, y0 + 0.045 + S.pat.up, sz - 0.02), S.pat.k);
+    if (k > 0.001) armIK(g, 0, hL.clone().lerp(L, k), tmp(0.7, -0.1, -0.5));
+    // right hand: lays the club down, pocket, mark – and back
+    const tip = tmp(S.tip.x, y0 + S.tip.y, sz + S.tip.z), up = tmp(Math.cos(S.tip.a) * S.tip.lean - 0.25, 1, Math.sin(S.tip.a) * S.tip.lean - 0.35).normalize();
+    const cg = tmp(-0.42, y(-0.42, 0.18) + 0.03, 0.18);                  // where the club's grip lies
+    const at = { side: hR, club: cg.clone().add(tmp(0, 0.03, 0)), pocket: tmp(-0.21, 0.56, 0.02), spot: tip.clone().addScaledVector(up, 0.135) };
+    const T = at[S.from].clone().lerp(at[S.to], S.k); if (S.from !== S.to) T.y += 0.05 * Math.sin(S.k * Math.PI) * (S.from === 'side' || S.to === 'side' ? 0 : 1);
+    armIK(g, 1, T, tmp(-0.8, 0.1, -0.5)); const palm = palmOf(g, 1);
+    apply(g);
+    if (!g.fixTool) { g.fixTool = REPAIR.tool(); g.root.add(g.fixTool); }
+    g.fixTool.visible = S.tool;
+    g.fixTool.quaternion.setFromUnitVectors(AXY, up); g.fixTool.position.copy(palm).addScaledVector(up, -0.135);
+    // the club
+    const Lc = CLUBS[club].len, grip = S.held ? hR.clone().lerp(cg, clamp(S.from === 'side' ? S.k : 1 - S.k, 0, 1)) : cg, hx = -0.36, hz = 0.18 + Lc - 0.12;
+    const flat = tmp(hx, y(hx, hz) + 0.03, hz).sub(cg).normalize(), dir = tmp(0, -0.55, 0.85).normalize().lerp(flat, k).normalize();
+    const top = grip.clone().addScaledVector(dir, -0.12), headP = grip.clone().addScaledVector(dir, Lc - 0.12);
+    pointLimb(g.grip, top, grip.clone().addScaledVector(dir, 0.14)); pointLimb(g.shaft, top, headP);
+    g.clubHead.position.copy(headP); g.clubHead.quaternion.identity();
+  }
+  // waving (moves.js): the open hand beside the head, k = 0 left / 1 right, from its place `rest`; y, z: how high and how far in front
+  function waveArm(g, k, rest, up, t, y, z, x = 0.38) {
+    const u = up * up * (3 - 2 * up), s = SIDES[k];
+    armIK(g, k, rest.clone().lerp(tmp(s * (x + 0.1 * Math.sin(t * 9)), y, z), u).add(tmp(s * 0.12 * Math.sin(u * Math.PI), 0, 0.12 * Math.sin(u * Math.PI))), tmp(s * 0.8, -0.6, -0.2));
+    curl(g, k, 1.3 - 1.25 * u);
+  }
+  // ducking: a hand on top of the cap
+  function coverHead(g, k, rest, du) {
+    const T = tmp(SIDES[k] * 0.05, 0.3, 0).applyQuaternion(g.Q[2]).add(g.P[2]);
+    armIK(g, k, rest.clone().lerp(T, du).add(tmp(SIDES[k] * 0.12 * Math.sin(du * Math.PI), 0, 0.15 * Math.sin(du * Math.PI))), tmp(SIDES[k] * 0.9, -0.2, 0.3)); curl(g, k, 1.3 - 0.8 * du);
+  }
   function update(g, ps, club) {
+    const hi = ps.hi || 0, du = ps.duck ? ps.duck * ps.duck * (3 - 2 * ps.duck) : 0;
+    if (g.fixTool) g.fixTool.visible = false;
     const clubVis = ps.mode !== 'sit' && !ps.swim && !(ps.mode === 'walk' && ps.rake); g.shaft.visible = g.grip.visible = g.clubHead.visible = clubVis;
     if (ps.mode === 'walk' && ps.swim) {  // swimming (deep water): breaststroke – body leaning into the water, arms circling in front
       const t = ps.phase, c = Math.cos(t), sn = Math.sin(t);
@@ -605,10 +649,11 @@ const PEOPLE = (() => {
         const sd = SIDES[k], out = 0.5 - 0.5 * c;           // hands together in front, then sweeping out and back
         armIK(g, k, tmp(sd * (0.12 + 0.3 * out), 1.24 + 0.04 * sn, 0.62 - 0.28 * out), tmp(sd * 0.7, -0.6, -0.3));
       }
+      if (hi > 0) waveArm(g, 0, palmOf(g, 0), hi, ps.hiT, 1.85, 0.3);
       apply(g); return;
     }
     if (ps.mode === 'sit') {            // in the cart (or on a chair): thighs forward, hands on the wheel or on the lap
-      torso(g, tmp(0, PELVIS_Y, -0.02), qx(-0.12), qx(-0.06), headLook(g, ps, qx(0.04), 1.3));
+      torso(g, tmp(0, PELVIS_Y, -0.02), qx(-0.12 + 0.3 * du), qx(-0.06 + 0.8 * du), headLook(g, ps, qx(0.04 + 1.0 * du), 1.3));
       const fy = ps.chair ? 0.36 : 0.5, fz = ps.chair ? 0.5 : 0.47;
       legs(g, [{ pos: tmp(0.13, fy, fz) }, { pos: tmp(-0.13, fy, fz) }], [tmp(0.2, 1, 1), tmp(-0.2, 1, 1)]);
       const hL = ps.drive ? tmp(0.14, 1.2, 0.42) : tmp(0.15, 0.99, 0.3), hR = ps.drive ? tmp(-0.14, 1.2, 0.42) : tmp(-0.15, 0.99, 0.3);
@@ -617,8 +662,11 @@ const PEOPLE = (() => {
         const up = Math.min(1, ps.wave * 3, (ps.waveDur - ps.wave) * 3 + 0.001), sw = Math.sin(ps.wave * 11) * 0.09;
         armIK(g, 1, hR.clone().lerp(tmp(-0.32 + sw, 1.78, 0.12), clamp(up, 0, 1)), tmp(-0.8, -0.6, -0.2));
       } else armIK(g, 1, hR, tmp(-0.6, -1, -0.4));
+      if (du > 0) coverHead(g, 1, hR, du);
+      if (hi > 0) { const k = ps.drive ? 0 : 1; waveArm(g, k, k ? hR : hL, hi, ps.hiT, ps.chair ? 1.75 - 0.2 * du : 1.5 - 0.1 * du, 0.25, ps.chair ? 0.38 : 0.56); }      // (in a cart out at the side, under the roof: the driver's left, the other hand stays on the wheel)
       apply(g); return;
     }
+    if (ps.mode === 'walk' && ps.fix > 0) { kneel(g, ps, club); return; }
     if (ps.mode === 'walk') {
       const run = ps.speed > 3, k = Math.min(1, ps.speed / 1.2), ph = ps.phase;
       const A = (run ? 0.42 : 0.3) * k, lift = (run ? 0.16 : 0.08) * k;
@@ -638,11 +686,13 @@ const PEOPLE = (() => {
       const drop = k * ((run ? 0.06 : 0.035) + 0.022 * (0.5 + 0.5 * Math.cos(2 * ph)));
       const lean = run ? 0.18 : 0.04;
       const dk = ps.drop ? ps.drop * ps.drop * (3 - 2 * ps.drop) : 0;      // dropping a ball (drop.js): bend down, left hand at knee height
-      torso(g, tmp(0, PELVIS_Y - drop - 0.2 * dk, -0.14 * dk), qyx(-0.09 * k * Math.cos(ph), lean * 0.4 + 0.45 * dk), qyx(0.07 * k * Math.cos(ph) + 0.15 * dk, lean + 0.8 * dk), qx(0.06 - lean * 0.5 + 0.6 * dk));
-      legs(g, feet, [tmp(0.1, 0, 1), tmp(-0.1, 0, 1)]);
+      torso(g, tmp(0, PELVIS_Y - drop - 0.2 * dk - 0.4 * du, -0.14 * dk - 0.24 * du), qyx(-0.09 * k * Math.cos(ph), lean * 0.4 + 0.45 * dk + 0.55 * du), qyx(0.07 * k * Math.cos(ph) + 0.15 * dk, lean + 0.8 * dk + 0.95 * du), qx(0.06 - lean * 0.5 + 0.6 * dk + 1.0 * du));
+      legs(g, feet, [tmp(0.1 + 0.25 * du, 0, 1), tmp(-0.1 - 0.25 * du, 0, 1)]);
       const sw = (run ? 0.7 : 0.38) * k * Math.cos(ph);
       armFK(g, 0, -sw, run ? 1.0 : 0.2 + 0.15 * Math.max(0, -sw), 0.15);
       if (dk > 0.01) armIK(g, 0, tmp(0.27, 0.8, 0.12).lerp(tmp(0.42, 0.6, 0.45), dk), tmp(0.6, -0.4, -0.6));
+      if (!ps.rake && du > 0) coverHead(g, 0, palmOf(g, 0), du);
+      if (!ps.rake && hi > 0) waveArm(g, 0, palmOf(g, 0), hi, ps.hiT, 1.82 - 0.45 * du, 0.14 + 0.3 * du);
       const hR = armFK(g, 1, sw * 0.6, run ? 0.9 : 0.25 + 0.1 * Math.max(0, sw), 0.05);
       if (ps.rake) {                    // both hands on the rake handle (top hand right, lower hand left)
         const top = ps.rake.top, lo = top.clone().lerp(ps.rake.R, 0.3).add(tmp(0.07, 0, 0));
