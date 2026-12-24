@@ -50,7 +50,7 @@ const C = {
   rough: [96, 138, 50], deep: [86, 122, 46], semi: [106, 152, 54], fair1: [116, 170, 58], fair2: [102, 156, 50],
   fringe: [108, 164, 58], green1: [114, 180, 66], green2: [105, 171, 61], collar: [104, 164, 58], tee1: [124, 180, 66], tee2: [110, 166, 58], teeEdge: [64, 98, 36],
   sand: [232, 220, 186], dirt: [138, 112, 78], bed: [58, 70, 52], mud: [96, 92, 58], path: [150, 138, 112], road: [96, 98, 102],
-  building: [120, 116, 108], forest: [50, 74, 30], range1: [104, 152, 54], range2: [96, 142, 50]
+  building: [120, 116, 108], gravel: [172, 162, 144], forest: [50, 74, 30], range1: [104, 152, 54], range2: [96, 142, 50]
 };
 // alpha channel = how long the grass is (drives the detail texture contrast in the terrain shader)
 const GRASS_LEN = { [S_GREEN]: 0.5, [S_FRINGE]: 0.6, [S_TEE]: 0.6, [S_FAIR]: 0.65, [S_RANGE]: 0.65, [S_SEMI]: 0.8, [S_ROUGH]: 0.92, [S_DEEP]: 1, [S_FOREST]: 1,
@@ -111,7 +111,7 @@ function paintCourse() {
       switch (c) {
         // fairways, greens, tees, bunkers are drawn in the terrain shader from distance fields (smooth edges at any distance)
         case S_FAIR: case S_SEMI: case S_GREEN: case S_FRINGE: case S_TEE: case S_BUNKER: put(C.rough); break;
-        case S_PATH: case S_ROAD: put(PAVED[k] ? C.road : C.rough); break;          // paths and roads are textured ribbons on top (paths.js)
+        case S_PATH: case S_ROAD: put(PAVED[k] === 2 ? C.gravel : PAVED[k] ? C.road : C.rough); break;          // paths and roads are textured ribbons on top (paths.js)
         case S_BUILDING: put(C.building); break;
         case S_FOREST: put(C.forest); mix(C.deep, vnoise(x * 0.08, s * 0.08) * 0.5); break;
         case S_RANGE: put((Math.floor((x - s * 0.3) / 6) & 1) ? C.range1 : C.range2); break;
@@ -1075,7 +1075,7 @@ function placeBallMesh() {
 }
 
 function enterAim() {
-  game.mode = 'aim'; pose.mode = 'swing'; pose.swim = false; pose.theta = 0; pose.cock = 0; pose.look = null; pose.lookK = 0;
+  game.mode = 'aim'; pose.mode = 'swing'; pose.swim = false; pose.theta = 0; pose.cock = 0; pose.rest = 0; pose.look = null; pose.lookK = 0;
   game.aimYaw = yawTo(game.ball.x, game.ball.z, pin.x, pin.z);
   const lie = game.ballOnTee ? S_TEE : lieAt(game.ball.x, game.ball.z);
   game.club = game.recClub = autoClub(lie);
@@ -1624,6 +1624,8 @@ function updateFollow(dt) {
   const end = putter ? 0.1 + 0.5 * game.power : 0.4 + 2.0 * Math.max(0.35, game.power);
   pose.theta = lerp(0, end, e);
   pose.cock = putter ? 0 : lerp(0, 1.0, e);
+  // a short hold of the finish, then arms and club come down (0…1, drawn in people.js) – the ball may still be moving
+  pose.rest = clamp((game.followT - (putter ? 1.1 : 1.3)) / (putter ? 1.6 : 2.4), 0, 1);
 }
 
 function updateFlight(dt) {
@@ -1821,6 +1823,7 @@ function frame() {
         else { game.reaim = -1; camSnap = true; }
       }
       break;
+    case 'penalty': updateFollow(dt); break;
     case 'holed': updateFollow(dt); $('prompt').style.display = 'none'; break;
   }
   DROP.update(dt); REPAIR.update(dt); MOVES.update(dt);

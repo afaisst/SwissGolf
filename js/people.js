@@ -636,6 +636,48 @@ const PEOPLE = (() => {
     const T = tmp(SIDES[k] * 0.05, 0.3, 0).applyQuaternion(g.Q[2]).add(g.P[2]);
     armIK(g, k, rest.clone().lerp(T, du).add(tmp(SIDES[k] * 0.12 * Math.sin(du * Math.PI), 0, 0.15 * Math.sin(du * Math.PI))), tmp(SIDES[k] * 0.9, -0.2, 0.3)); curl(g, k, 1.3 - 0.8 * du);
   }
+  // after the shot: arms, club and body from the finish (rest = 0) down to standing relaxed, club in the right hand (rest = 1).
+  // First the club swings back down in front with both hands on it, then the body straightens up and the left hand lets go.
+  const _aq = [0, 1, 2, 3].map(() => new THREE.Quaternion());
+  function relax(g, ps, club) {
+    const u = ps.rest, a = smoothstep(0, 0.62, u), b = smoothstep(0.3, 1, u), c = smoothstep(0.55, 1, u);
+    const cs = clubSetup[club], L = CLUBS[club].len, putter = CLUBS[club].putter;
+    const th = lerp(ps.theta, Math.min(ps.theta, 0.45), a), W = swingBody(g, ps, th, putter, b);
+    const p = swingPoints(cs.alpha, th, ps.cock * (1 - a), L), dir = p.head.clone().sub(p.hands).normalize();
+    // an arm between its place on the club (k = 0) and hanging at the side (k = 1)
+    const arm = (k, T, d, pole, hinge, fwd, bend, flex, m) => {
+      const bones = [LIMB.upperArm[k], LIMB.forearm[k], LIMB.hand[k], LIMB.fingers[k]];
+      armIK(g, k, T, pole, d, hinge); if (m <= 0) return;
+      const sh = _sh[k].clone().multiplyScalar(1 - m); bones.forEach((o, i) => _aq[i].copy(g.Q[o]));
+      armFK(g, k, fwd, bend, flex); _sh[k].copy(sh);
+      bones.forEach((o, i) => { fk(g, o); if (!i) g.P[o].add(sh); g.Q[o].copy(_aq[i].slerp(g.Q[o], m)); });
+    };
+    arm(1, p.hands.clone().addScaledVector(dir, 0.075), dir, tmp(-0.35, -1, -0.1), 0.45, 0, 0.25, 0.05, b);
+    const hR = palmOf(g, 1), cdir = tmp(0, -0.55, 0.85).normalize().applyQuaternion(qy(W));
+    dir.lerp(cdir, b).normalize();
+    const top = hR.clone().addScaledVector(dir, -lerp(0.155, 0.12, b)), headP = top.clone().addScaledVector(dir, lerp(L + 0.08, L, b));
+    arm(0, hR.clone().addScaledVector(dir, -0.09), dir, tmp(0.25, -1, -0.15), 0.4, 0, 0.2, 0.15, c);
+    apply(g);
+    pointLimb(g.grip, top, top.clone().addScaledVector(dir, 0.26)); pointLimb(g.shaft, top, headP);
+    g.clubHead.position.copy(headP); g.clubHead.quaternion.identity();
+    g.clubHead.rotation.z = Math.atan2(dir.x, -dir.y) * (1 - b);
+  }
+  // body and legs in the swing; b: 0 = bent over the ball, 1 = upright, half turned to the target. Returns the chest's turn when upright
+  function swingBody(g, ps, th, putter, b = 0) {
+    const turn = putter ? 0 : clamp(th / 2.4, -1, 1.1) * 0.9;
+    const hipTurn = putter ? 0 : turn * (th > 0 ? 0.75 : 0.45);
+    const stance = putter ? 0.15 : 0.24;
+    const shift = putter ? 0 : clamp(th, -2.5, 2.5) * 0.03;
+    const finish = putter ? 0 : clamp((th - 0.9) / 1.4, 0, 1);    // trail heel up, hips facing the target
+    torso(g, tmp(shift, 0.925 + 0.02 * finish, -0.07 + 0.04 * finish).lerp(tmp(0, PELVIS_Y - (putter ? 0.004 : 0.016), 0), b),
+      qyx(lerp(hipTurn, 0.3, b), lerp(0.32 - 0.15 * finish, 0.016, b)), qyx(lerp(turn, 0.5, b), lerp(0.5 - 0.22 * finish, 0.04, b)),
+      headLook(g, ps, qyx(lerp(turn * 0.15, 0.5, b), lerp(0.78 - 0.5 * finish, 0.06, b)), lerp(1.9, 1.6, b)));
+    legs(g, [
+      { pos: tmp(stance, ANKLE_H, 0), yaw: 0.3 },
+      { pos: tmp(-stance + 0.05 * finish, ANKLE_H + 0.06 * finish, 0.03 * finish), yaw: -0.1 + 0.7 * finish, pitch: 0.9 * finish, toe: -0.9 * finish }
+    ], [tmp(0.25, 0, 1), tmp(-0.25 + 0.6 * finish, 0, 1)]);
+    return 0.5;
+  }
   function update(g, ps, club) {
     const hi = ps.hi || 0, du = ps.duck ? ps.duck * ps.duck * (3 - 2 * ps.duck) : 0;
     if (g.fixTool) g.fixTool.visible = false;
@@ -708,19 +750,10 @@ const PEOPLE = (() => {
       return;
     }
     // address / swing
+    if (ps.rest > 0) { relax(g, ps, club); return; }
     const cs = clubSetup[club], L = CLUBS[club].len, putter = CLUBS[club].putter;
     const th = ps.theta;
-    const turn = putter ? 0 : clamp(th / 2.4, -1, 1.1) * 0.9;
-    const hipTurn = putter ? 0 : turn * (th > 0 ? 0.75 : 0.45);
-    const stance = putter ? 0.15 : 0.24;
-    const shift = putter ? 0 : clamp(th, -2.5, 2.5) * 0.03;
-    const finish = putter ? 0 : clamp((th - 0.9) / 1.4, 0, 1);    // trail heel up, hips facing the target
-    torso(g, tmp(shift, 0.925 + 0.02 * finish, -0.07 + 0.04 * finish),
-      qyx(hipTurn, 0.32 - 0.15 * finish), qyx(turn, 0.5 - 0.22 * finish), headLook(g, ps, qyx(turn * 0.15, 0.78 - 0.5 * finish), 1.9));
-    legs(g, [
-      { pos: tmp(stance, ANKLE_H, 0), yaw: 0.3 },
-      { pos: tmp(-stance + 0.05 * finish, ANKLE_H + 0.06 * finish, 0.03 * finish), yaw: -0.1 + 0.7 * finish, pitch: 0.9 * finish, toe: -0.9 * finish }
-    ], [tmp(0.25, 0, 1), tmp(-0.25 + 0.6 * finish, 0, 1)]);
+    swingBody(g, ps, th, putter);
     const p = swingPoints(cs.alpha, th, ps.cock, L);
     const dir = p.head.clone().sub(p.hands).normalize();
     const hl = p.hands.clone().addScaledVector(dir, -0.015), hr = p.hands.clone().addScaledVector(dir, 0.075);

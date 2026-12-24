@@ -237,7 +237,7 @@ const NETG = (() => {
     if (!force && now - lastSent < (quick ? 33 : 66)) return;
     const q = P.fig.root.position, s = P.pose, c = seatOf(i), drives = !!c && c.occ[0] === i, yaw = r3(act ? game.yaw : P.yaw);
     const f = { i, q: seq, m, p: [r3(q.x), r3(q.y), r3(q.z), r3(P.fig.root.rotation.y)], yaw, c: act ? game.club : P.club,
-      ps: [s.mode, r3(s.phase), r3(s.theta), r3(s.cock), r3(s.speed), s.swim ? 1 : 0, r3(s.drop || 0), r3(s.fix || 0), r3(s.hi || 0), r3(s.hiT || 0), r3(s.duck || 0)] };
+      ps: [s.mode, r3(s.phase), r3(s.theta), r3(s.cock), r3(s.speed), s.swim ? 1 : 0, r3(s.drop || 0), r3(s.fix || 0), r3(s.hi || 0), r3(s.hiT || 0), r3(s.duck || 0), r3(s.rest || 0)] };
     if (act && REPAIR.mark()) f.fx = REPAIR.mark().map(r3);                 // fixing a divot: anybody can, at any time, so it goes with the pictures
     if (drives) f.ct = [c.idx, r3(c.x), r3(c.z), r3(c.yaw), r3(c.speed), r3(c.steer || 0), c.broken ? 1 : 0, c.flooded ? 1 : 0];
     if (ctl) {                                                           // the shot, for those who watch
@@ -368,7 +368,7 @@ const NETG = (() => {
     else if (A.m !== 'cart') {
       const x = L(A.p[0], B.p[0]), z = L(A.p[2], B.p[2]), ps = p.pose, far = Math.hypot(A.p[0] - B.p[0], A.p[2] - B.p[2]) > 4;             // (jumped to the ball)
       p.pos.set(far ? A.p[0] : x, 0, far ? A.p[2] : z); g.position.set(p.pos.x, far ? A.p[1] : L(A.p[1], B.p[1]), p.pos.z); g.rotation.set(0, lerpA(A.p[3], B.p[3], k), 0); g.visible = true;
-      ps.mode = A.ps[0]; ps.phase = L(A.ps[1], B.ps[1]); ps.theta = L(A.ps[2], B.ps[2]); ps.cock = L(A.ps[3], B.ps[3]); ps.speed = S.stale ? 0 : L(A.ps[4], B.ps[4]); ps.swim = !!A.ps[5]; ps.drop = A.ps[6]; ps.fix = S.stale ? 0 : B.ps[7] > A.ps[7] ? L(A.ps[7], B.ps[7]) : A.ps[7] || 0; ps.chair = ps.mode === 'sit'; ps.drive = false;
+      ps.mode = A.ps[0]; ps.phase = L(A.ps[1], B.ps[1]); ps.theta = L(A.ps[2], B.ps[2]); ps.cock = L(A.ps[3], B.ps[3]); ps.rest = L(A.ps[11] || 0, B.ps[11] || 0); ps.speed = S.stale ? 0 : L(A.ps[4], B.ps[4]); ps.swim = !!A.ps[5]; ps.drop = A.ps[6]; ps.fix = S.stale ? 0 : B.ps[7] > A.ps[7] ? L(A.ps[7], B.ps[7]) : A.ps[7] || 0; ps.chair = ps.mode === 'sit'; ps.drive = false;
       if (p.i === turn && A.m === 'flight' && traj.length) { ps.look = ps.look || new THREE.Vector3(); ps.look.set(traj[0][1], traj[0][2], traj[0][3]); ps.lookK = Math.min(1, (ps.lookK || 0) + dt * 1.6); }
       else if (A.m === 'walk') { ps.look = null; ps.lookK = 0; }
       if (!act) updateGolfer(p.fig, ps, p.club);

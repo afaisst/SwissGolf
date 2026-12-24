@@ -115,6 +115,7 @@ function buildBuildings() {
     if (P.length < 3) continue;
     let A = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) A += P[j][0] * P[i][1] - P[i][0] * P[j][1];
     if (A < 0) P.reverse();                                          // counter-clockwise in (x, s)
+    if (HOUSES.add(f, P)) continue;                                  // houses, farms and sheds (js/houses.js)
     const st = f.t.g === 'clubhouse' ? BUILDING_STYLE.clubhouse : (BUILDING_STYLE[f.t.b] || BUILDING_STYLE.yes);
     let wallH = f.t.lv ? +f.t.lv * 3 + 0.6 : st.h;
     if (st === BUILDING_STYLE.yes) wallH = f.area < 40 ? 2.6 : f.area < 200 ? 3.6 : f.area < 600 ? 5 : 7;
@@ -172,6 +173,7 @@ function buildBuildings() {
     if (roof === 'done') continue;
     for (const [a, b, c] of tri(P)) push(st.top, W(P[a][0], y1, P[a][1]), W(P[b][0], y1, P[b][1]), W(P[c][0], y1, P[c][1]));
   }
+  HOUSES.finish();
   for (const [color, arr] of batches) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));

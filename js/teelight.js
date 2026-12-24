@@ -1,5 +1,5 @@
 // SwissGolf – the way to the next tee: after a hole a tall yellow light stands on the tee you play from next. It can be seen from
-// far away, over the trees and (faintly) through them, fades out when you get there and is gone once you have teed off.
+// far away, over the trees and (faintly) through them, but not through carts and golfers, fades out when you get there and is gone once you have teed off.
 //
 // Nothing has to be switched on or off: whether it is lit follows from the round (own ball not played yet, a hole finished before,
 // still away from the tee), so it is also right after loading a saved round, and for every player of a Wi-Fi round on his own.
@@ -7,7 +7,7 @@
 
 const TEELIGHT = (() => {
   const H = 75, NEAR = 11, FAR = 24;                       // height (more from far away); distance from the camera where it is gone / fully lit
-  let beam = null, ghost = null, pool = null, at = '', k = 0;
+  let beam = null, ghost = null, pool = null, at = '', k = 0, next = 0;
   const U = { uK: { value: 0 }, uT: { value: 0 }, uBase: { value: new THREE.Vector3() } };
 
   // a strip that always faces the viewer (whichever camera draws it) and never gets thinner than a few pixels
@@ -43,11 +43,21 @@ const TEELIGHT = (() => {
     const mat = (o, uniforms, fragmentShader, vertexShader) => new THREE.ShaderMaterial(Object.assign({ uniforms: Object.assign({}, U, uniforms), vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide }, o));
     const strip = new THREE.PlaneGeometry(2, 1, 1, 1); strip.translate(0, 0.5, 0);
     beam = new THREE.Mesh(strip, mat({}, { uSeen: { value: 1 } }, FRAG, VERT));
-    ghost = new THREE.Mesh(strip, mat({ depthFunc: THREE.GreaterDepth }, { uSeen: { value: 0.45 } }, FRAG, VERT));
+    ghost = new THREE.Mesh(strip, mat({ depthFunc: THREE.GreaterDepth, stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1 }, { uSeen: { value: 0.45 } }, FRAG, VERT));
     const disc = new THREE.RingGeometry(0.01, 1, 40, 6); disc.rotateX(-Math.PI / 2);
     pool = new THREE.Mesh(disc, mat({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }, {}, POOL,
       'varying vec2 vP; void main() { vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'));
     for (const m of [ghost, beam, pool]) { m.frustumCulled = false; m.visible = false; scene.add(m); }
+  }
+  // carts and golfers hide the light completely: they mark their pixels in the stencil buffer, and the faint light is left out there
+  function solid(o) {
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && !m.stencilWrite && !(m.transparent && m.opacity < 0.9))
+      Object.assign(m, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+  }
+  function hideBehind(dt) {
+    for (const c of CARTS) if (c.mirror) solid(c.mirror);                      // (its material changes when the cart reverses)
+    if ((next -= dt) > 0) return; next = 0.5;
+    for (const g of [...CARTS.map(c => c.group), ...PLAYERS.map(p => p.fig.root)]) if (g) g.traverse(o => { if (o.isMesh) solid(o); });
   }
   // stand it on a tee; the pool of light lies on the ground
   function place(x, z) {
@@ -72,6 +82,7 @@ const TEELIGHT = (() => {
     k += (to - k) * (1 - Math.exp(-dt * 4)); if (!on || (to === 0 && k < 0.01)) k = 0;
     U.uK.value = k; U.uT.value += dt;
     beam.visible = ghost.visible = pool.visible = k > 0;
+    if (k > 0) hideBehind(dt);
     if (k > 0.4) PLAYERS[CUR].beacon.visible = false;                          // the thin beam over the ball would stand in the middle of it
   }
   return { update, lit: () => k };
