@@ -185,8 +185,6 @@ const menu = (() => {
       card.onclick = () => selectCourse(r.id);
       grid.appendChild(card);
     }
-    grid.appendChild(el(`<div class="course-card add"><div class="add-plus">+</div><div class="cc-name">Your course here</div>
-      <div class="cc-loc">Add a folder under <code>maps/</code> and one line in <code>maps/courses.js</code> – the tools in <code>tools/</code> build terrain, layout and trees from swisstopo and OpenStreetMap.</div></div>`));
   }
   function selectCourse(id) {
     current = id; store.set('course', id);

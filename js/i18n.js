@@ -25,7 +25,7 @@ const I18N = (() => {
     'Sunny': 'Sonnig', 'Fair': 'Heiter', 'Cloudy': 'Bewölkt', 'Overcast': 'Bedeckt', 'Fog': 'Nebel', 'Rain': 'Regen',
     'No wind': 'Kein Wind', 'Medium': 'Mittel', 'Strong': 'Stark', 'Morning': 'Morgen', 'Midday': 'Mittag', 'Evening': 'Abend',
     'White': 'Weiss', 'Yellow': 'Gelb', 'Blue': 'Blau', 'Red': 'Rot', 'Purple': 'Violett', 'Green': 'Grün', 'Orange': 'Orange',
-    'holes': 'Löcher', 'Best': 'Bestes', 'Your course here': 'Dein Platz hier', 'Ready': 'Bereit',
+    'holes': 'Löcher', 'Best': 'Bestes', 'Ready': 'Bereit',
     'Continue round': 'Runde fortsetzen', 'Delete': 'Löschen', 'No holes completed yet': 'Noch kein Loch beendet',
     'Male': 'Mann', 'Female': 'Frau', 'Player': 'Spieler',
     // p13 club length
